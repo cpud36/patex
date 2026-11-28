@@ -6,7 +6,7 @@ use std::{fmt, marker::PhantomData};
 
 use text_size::{TextRange, TextSize};
 
-use crate::{Language, succinct};
+use crate::{Language, TokenAtOffset, succinct};
 
 /// Represents a continuous chunk of text that spans a single subtree.
 ///
@@ -219,6 +219,33 @@ impl<L: Language> ParseChunk<L> {
 
     pub(crate) fn prev_token(&self, el: ElementId) -> Option<ElementId> {
         self.is_token.predecessor1(el.handle()).map(ElementId::new)
+    }
+
+    pub(crate) fn token_at_offset_in_subtree(
+        &self,
+        el: ElementId,
+        offset: TextSize,
+    ) -> TokenAtOffset<ElementId> {
+        self.token_at_offset(offset).filter(|&token| {
+            el.handle() < token.handle() && token.handle() < self.tree.close(el.handle())
+        })
+    }
+
+    fn token_at_offset(&self, offset: TextSize) -> TokenAtOffset<ElementId> {
+        let token_rank = self.token_start.rank1(u32::from(offset) as usize);
+        let boundary = self.token_start.is1(u32::from(offset) as usize);
+        let token_index = token_rank.saturating_sub(!boundary as usize);
+        let right = ElementId::new(self.is_token.select1(token_index));
+        if boundary
+            && let Some(left) = self
+                .is_token
+                .predecessor1(right.handle())
+                .map(ElementId::new)
+        {
+            TokenAtOffset::Between(left, right)
+        } else {
+            TokenAtOffset::Single(right)
+        }
     }
 }
 

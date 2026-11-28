@@ -167,6 +167,7 @@ mod syntax;
 
 mod node_or_token;
 mod walk;
+mod shortcuts;
 mod traits;
 
 /// Primary configuration for the syntax trees.
@@ -205,6 +206,7 @@ pub use crate::{
     chunk::TextSlice,
     node_or_token::NodeOrToken,
     parse::{ParseBuilder, ParseText},
+    shortcuts::TokenAtOffset,
     syntax::{
         DescendantsWithTokens, PreorderWithTokens, SyntaxAncestors, SyntaxChildren, SyntaxElement,
         SyntaxElementChildren, SyntaxNode, SyntaxToken,

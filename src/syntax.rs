@@ -3,10 +3,11 @@
 
 use std::fmt;
 
-use text_size::TextRange;
+use text_size::{TextRange, TextSize};
 
 use crate::{
-    ElementId, Language, NodeOrToken, ParseText, TextSlice, WalkEvent, cursor::ParseCursor,
+    ElementId, Language, NodeOrToken, ParseText, TextSlice, TokenAtOffset, WalkEvent,
+    cursor::ParseCursor,
 };
 
 /// Primary usage of [`NodeOrToken`]. The simplest representation of the tree element.
@@ -224,6 +225,26 @@ impl<L: Language> SyntaxNode<L> {
     /// If you are only interested in the elements, see [`Self::descendants_with_tokens`].
     pub fn preorder_with_tokens(&self) -> PreorderWithTokens<L> {
         PreorderWithTokens::new(self.clone())
+    }
+
+    /// Find a token in the subtree corresponding to this node, which covers the offset.
+    ///
+    /// Precondition: offset must be withing node's range.
+    pub fn token_at_offset(&self, offset: TextSize) -> TokenAtOffset<SyntaxToken<L>> {
+        let range = self.text_range();
+        assert!(
+            range.contains_inclusive(offset),
+            "Bad offset: range {range:?} offset {offset:?}"
+        );
+        if range.is_empty() {
+            return TokenAtOffset::None;
+        }
+        self.chunk
+            .token_at_offset_in_subtree(self.node, offset)
+            .map(|token| SyntaxToken {
+                text: self.chunk.clone(),
+                token,
+            })
     }
 }
 

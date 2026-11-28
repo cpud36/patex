@@ -4,6 +4,7 @@ use std::iter;
 
 use expect_test::expect;
 use patex::{AsElement, NodeOrToken};
+use text_size::TextSize;
 
 use crate::{
     slang::{self, SyntaxKind::*, SyntaxNode, SyntaxToken},
@@ -31,8 +32,31 @@ fn empty_source() {
 }
 
 #[test]
+fn empty_source_lookup() {
+    let root = slang::parse("").syntax();
+    let token = root.token_at_offset(TextSize::new(0));
+    assert!(matches!(token, patex::TokenAtOffset::None));
+}
+
+#[test]
 fn whitespace_only() {
     check("  ");
+}
+
+#[test]
+fn long_ident_bare() {
+    check("ab");
+    check("abc");
+    check("abcd");
+    check("abc abc abc");
+}
+
+#[test]
+fn long_ident_in_paren() {
+    check("(abc)");
+    check("(a abc)");
+    check("(abc a)");
+    check("(a abc d)");
 }
 
 #[test]
@@ -771,6 +795,38 @@ fn check_traversal_token(token: &SyntaxToken) {
         }
     } else {
         assert!(eq(parent.last_token(), Some(token)));
+    }
+    for ancestor in token.ancestors() {
+        let range = token.text_range();
+        check_token_at_offset(&ancestor, token, range.start());
+        check_token_at_offset(&ancestor, token, range.end());
+        let mid = range.start() + TextSize::new(1);
+        if mid < range.end() {
+            check_token_at_offset(&ancestor, token, mid);
+        }
+    }
+}
+
+fn check_token_at_offset(parent: &SyntaxNode, token: &SyntaxToken, offset: TextSize) {
+    match parent.token_at_offset(offset) {
+        patex::TokenAtOffset::None => {
+            unreachable!("token {token:?} at offset {offset:?} was not found in {parent:#?}")
+        }
+        patex::TokenAtOffset::Single(it) => {
+            assert!(&it == token);
+            let siblings = [token.prev_token(), token.next_token()];
+            for sibling in siblings.into_iter().flatten() {
+                let at_offset = sibling.text_range().contains_inclusive(offset)
+                    && parent.text_range().contains_range(sibling.text_range());
+                assert!(!at_offset);
+            }
+        }
+        patex::TokenAtOffset::Between(l, r) => {
+            assert!(&l == token || &r == token);
+            assert!(parent.text_range().contains_range(l.text_range()));
+            assert!(parent.text_range().contains_range(r.text_range()));
+            assert!(l.next_token().unwrap() == r);
+        }
     }
 }
 
