@@ -715,7 +715,6 @@ fn check(src: &str) {
     }
 }
 
-#[track_caller]
 fn check_traversal(el: impl patex::AsElement<Lang = slang::SLang>) {
     match el.syntax_element() {
         NodeOrToken::Node(it) => check_traversal_node(it),
@@ -723,7 +722,6 @@ fn check_traversal(el: impl patex::AsElement<Lang = slang::SLang>) {
     }
 }
 
-#[track_caller]
 fn check_traversal_token(token: &SyntaxToken) {
     let parent = token.parent();
     assert!(parent.tree_root() == token.tree_root());
@@ -776,7 +774,6 @@ fn check_traversal_token(token: &SyntaxToken) {
     }
 }
 
-#[track_caller]
 fn check_traversal_node(node: &SyntaxNode) {
     if let Some(parent) = node.parent() {
         assert!(parent.tree_root() == node.tree_root());
