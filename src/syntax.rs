@@ -213,10 +213,26 @@ impl<L: Language> SyntaxNode<L> {
     /// All descendants in the subtree of this node, in preorder.
     /// Starts with the current node.
     ///
+    /// Tokens are skipped: only nodes are visited, unlike [`Self::descendants_with_tokens`].
+    pub fn descendants(&self) -> Descendants<L> {
+        Descendants::new(self.clone())
+    }
+
+    /// All descendants in the subtree of this node, in preorder.
+    /// Starts with the current node.
+    ///
     /// Includes direct children, their children, and so on.
     /// A node is output before its children.
     pub fn descendants_with_tokens(&self) -> DescendantsWithTokens<L> {
         DescendantsWithTokens::new(self.clone())
+    }
+
+    /// Walks the whole subtree and outputs Enter/Leave events for all descendant nodes, excluding tokens.
+    /// Starts with the current node.
+    ///
+    /// If you are also interested in tokens, see [`Self::preorder_with_tokens`].
+    pub fn preorder(&self) -> Preorder<L> {
+        Preorder::new(self.clone())
     }
 
     /// Walks the whole subtree and outputs Enter/Leave events for all descendants.
@@ -545,11 +561,70 @@ impl<L: Language> Iterator for SyntaxElementChildren<L> {
     }
 }
 
+/// Preorder walk over a subtree, excluding tokens. See [`SyntaxNode::preorder`].
+#[derive(Clone)]
+pub struct Preorder<L: Language> {
+    start: SyntaxNode<L>,
+    next: Option<WalkEvent<SyntaxNode<L>>>,
+    skip_subtree: bool,
+}
+
+impl<L: Language> Preorder<L> {
+    fn new(start: SyntaxNode<L>) -> Self {
+        let next = Some(WalkEvent::Enter(start.clone()));
+        Self {
+            start,
+            next,
+            skip_subtree: false,
+        }
+    }
+
+    /// Skips the subtree of the node yielded by the last [`WalkEvent::Enter`] event.
+    pub fn skip_subtree(&mut self) {
+        self.skip_subtree = true;
+    }
+
+    #[cold]
+    fn do_skip(&mut self) {
+        self.next = self.next.take().map(|next| match next {
+            WalkEvent::Enter(child) => WalkEvent::Leave(child.parent().unwrap()),
+            WalkEvent::Leave(node) => WalkEvent::Leave(node),
+        });
+    }
+}
+
+impl<L: Language> Iterator for Preorder<L> {
+    type Item = WalkEvent<SyntaxNode<L>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.skip_subtree {
+            self.do_skip();
+            self.skip_subtree = false;
+        }
+        let next = self.next.take();
+        self.next = next.as_ref().and_then(|next| {
+            Some(match next {
+                WalkEvent::Enter(node) => match node.first_child() {
+                    Some(child) => WalkEvent::Enter(child),
+                    None => WalkEvent::Leave(node.clone()),
+                },
+                WalkEvent::Leave(node) if node == &self.start => return None,
+                WalkEvent::Leave(node) => match node.next_sibling() {
+                    Some(sibling) => WalkEvent::Enter(sibling),
+                    None => WalkEvent::Leave(node.parent()?),
+                },
+            })
+        });
+        next
+    }
+}
+
 /// Preorder walk over a subtree. See [`SyntaxNode::preorder_with_tokens`].
 #[derive(Clone)]
 pub struct PreorderWithTokens<L: Language> {
     start: SyntaxElement<L>,
     next: Option<WalkEvent<SyntaxElement<L>>>,
+    skip_subtree: bool,
 }
 
 impl<L: Language> PreorderWithTokens<L> {
@@ -558,7 +633,21 @@ impl<L: Language> PreorderWithTokens<L> {
         Self {
             start: start.into(),
             next,
+            skip_subtree: false,
         }
+    }
+
+    /// Skips the subtree of the element yielded by the last [`WalkEvent::Enter`] event.
+    pub fn skip_subtree(&mut self) {
+        self.skip_subtree = true;
+    }
+
+    #[cold]
+    fn do_skip(&mut self) {
+        self.next = self.next.take().map(|next| match next {
+            WalkEvent::Enter(el) => WalkEvent::Leave(el.parent().unwrap().into()),
+            WalkEvent::Leave(el) => WalkEvent::Leave(el),
+        });
     }
 }
 
@@ -566,6 +655,10 @@ impl<L: Language> Iterator for PreorderWithTokens<L> {
     type Item = WalkEvent<SyntaxElement<L>>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        if self.skip_subtree {
+            self.do_skip();
+            self.skip_subtree = false;
+        }
         let next = self.next.take();
         self.next = next.as_ref().and_then(|next| {
             Some(match next {
@@ -584,6 +677,33 @@ impl<L: Language> Iterator for PreorderWithTokens<L> {
             })
         });
         next
+    }
+}
+
+/// Iterator over all descendant nodes in a subtree, excluding tokens. See [`SyntaxNode::descendants`].
+#[derive(Clone)]
+pub struct Descendants<L: Language> {
+    preorder: Preorder<L>,
+}
+
+impl<L: Language> Descendants<L> {
+    fn new(start: SyntaxNode<L>) -> Descendants<L> {
+        Descendants {
+            preorder: Preorder::new(start),
+        }
+    }
+}
+
+impl<L: Language> Iterator for Descendants<L> {
+    type Item = SyntaxNode<L>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        Some(loop {
+            match self.preorder.next()? {
+                WalkEvent::Enter(node) => break node,
+                WalkEvent::Leave(_) => continue,
+            }
+        })
     }
 }
 

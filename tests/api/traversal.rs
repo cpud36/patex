@@ -3,7 +3,7 @@
 use std::iter;
 
 use expect_test::expect;
-use patex::{AsElement, NodeOrToken};
+use patex::{AsElement, NodeOrToken, WalkEvent};
 use text_size::{TextRange, TextSize};
 
 use crate::{
@@ -695,6 +695,79 @@ fn preorder_of_subtree_stays_inside() {
 }
 
 #[test]
+fn descendants_walk_subtrees_skipping_tokens() {
+    let root = slang::parse("(a (b c))").syntax();
+    let descendants = root.descendants();
+    check_iter_nl(
+        descendants,
+        expect![[r#"
+        ROOT@0..9
+        LIST@0..9
+        ATOM@1..2
+        LIST@3..8
+        ATOM@4..5
+        ATOM@6..7
+    "#]],
+    );
+}
+
+#[test]
+fn preorder_skips_tokens() {
+    let root = slang::parse("(a b)").syntax();
+    let events = root.preorder();
+    check_iter_nl(
+        events,
+        expect![[r#"
+        Enter(ROOT@0..5)
+        Enter(LIST@0..5)
+        Enter(ATOM@1..2)
+        Leave(ATOM@1..2)
+        Enter(ATOM@3..4)
+        Leave(ATOM@3..4)
+        Leave(LIST@0..5)
+        Leave(ROOT@0..5)
+    "#]],
+    );
+}
+
+#[test]
+fn preorder_skip_subtree() {
+    let root = slang::parse("(a (b c))").syntax();
+    let list = root.first_child().unwrap();
+
+    // Skipping after entering the list skips its whole subtree.
+    let mut iter = root.preorder();
+    assert_eq!(iter.next(), Some(WalkEvent::Enter(root.clone())));
+    assert_eq!(iter.next(), Some(WalkEvent::Enter(list.clone())));
+    iter.skip_subtree();
+    assert_eq!(iter.next(), Some(WalkEvent::Leave(list.clone())));
+    assert_eq!(iter.next(), Some(WalkEvent::Leave(root.clone())));
+    assert_eq!(iter.next(), None);
+
+    // Skipping a node without node children is a no-op.
+    let atom = list.children().next().unwrap();
+    let mut iter = atom.preorder();
+    assert_eq!(iter.next(), Some(WalkEvent::Enter(atom.clone())));
+    iter.skip_subtree();
+    assert_eq!(iter.next(), Some(WalkEvent::Leave(atom.clone())));
+    assert_eq!(iter.next(), None);
+}
+
+#[test]
+fn preorder_with_tokens_skip_subtree() {
+    let root = slang::parse("(a b)").syntax();
+    let list = root.first_child().unwrap();
+
+    let mut iter = root.preorder_with_tokens();
+    assert_eq!(iter.next(), Some(WalkEvent::Enter(root.clone().into())));
+    assert_eq!(iter.next(), Some(WalkEvent::Enter(list.clone().into())));
+    iter.skip_subtree();
+    assert_eq!(iter.next(), Some(WalkEvent::Leave(list.clone().into())));
+    assert_eq!(iter.next(), Some(WalkEvent::Leave(root.clone().into())));
+    assert_eq!(iter.next(), None);
+}
+
+#[test]
 fn token_walk_escapes_nested_parents() {
     let root = slang::parse("(a (b))").syntax();
     let inner = root.first_child().unwrap().last_child().unwrap();
@@ -928,6 +1001,14 @@ fn check_traversal_node(node: &SyntaxNode) {
         node.preorder_with_tokens().count(),
         2 * node.descendants_with_tokens().count(),
     );
+    // Nodes-only traversals agree with the element traversals.
+    assert_eq!(
+        node.descendants().count(),
+        node.descendants_with_tokens()
+            .filter_map(|it| it.into_node())
+            .count(),
+    );
+    assert_eq!(node.preorder().count(), 2 * node.descendants().count());
 
     assert!(eq(
         node.first_child_or_token(),

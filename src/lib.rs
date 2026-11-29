@@ -208,8 +208,9 @@ pub use crate::{
     parse::{ParseBuilder, ParseText},
     shortcuts::TokenAtOffset,
     syntax::{
-        DescendantsWithTokens, PreorderWithTokens, SyntaxAncestors, SyntaxChildren, SyntaxElement,
-        SyntaxElementChildren, SyntaxNode, SyntaxNodePtr, SyntaxToken,
+        Descendants, DescendantsWithTokens, Preorder, PreorderWithTokens, SyntaxAncestors,
+        SyntaxChildren, SyntaxElement, SyntaxElementChildren, SyntaxNode, SyntaxNodePtr,
+        SyntaxToken,
     },
     traits::{AsElement, AsNode, AsToken},
     walk::WalkEvent,
