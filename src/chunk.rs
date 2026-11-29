@@ -297,8 +297,41 @@ pub struct TextSlice<'a> {
 }
 
 impl<'a> TextSlice<'a> {
-    pub(crate) fn as_str(&self) -> &str {
+    /// Length of this text
+    pub fn len(&self) -> TextSize {
+        self.range.len()
+    }
+
+    /// Is this text empty
+    pub fn is_empty(&self) -> bool {
+        self.range.is_empty()
+    }
+
+    fn as_str(&self) -> &'a str {
         &self.str[self.range]
+    }
+
+    pub(crate) fn try_to_str(&self) -> Option<&'a str> {
+        Some(self.as_str())
+    }
+
+    /// Runs fold over all chunks of this text.
+    pub fn try_fold_chunks<T, E>(
+        &self,
+        init: T,
+        mut f: impl FnMut(T, &str) -> Result<T, E>,
+    ) -> Result<T, E> {
+        f(init, self.as_str())
+    }
+
+    /// Runs falliable operation over all chunks of this text.
+    pub fn try_for_each_chunk<E>(&self, mut f: impl FnMut(&str) -> Result<(), E>) -> Result<(), E> {
+        f(self.as_str())
+    }
+
+    /// Runs operation over all chunks of this text.
+    pub fn for_each_chunk(&self, mut f: impl FnMut(&str)) {
+        f(self.as_str())
     }
 }
 
@@ -310,6 +343,6 @@ impl<'a> fmt::Debug for TextSlice<'a> {
 
 impl<'a> fmt::Display for TextSlice<'a> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        fmt::Display::fmt(self.as_str(), f)
+        self.try_for_each_chunk(|chunk| fmt::Display::fmt(chunk, f))
     }
 }

@@ -279,6 +279,12 @@ impl<L: Language> SyntaxToken<L> {
         self.text.text(self.token)
     }
 
+    /// Text as a single continious string.
+    #[deprecated = "In the future we might split large tokens into multiple chunks. Use Self::text instead"]
+    pub fn text_str(&self) -> &str {
+        self.text().try_to_str().unwrap()
+    }
+
     /// Parent node of this token. Always exists, since a token cannot be root.
     pub fn parent(&self) -> SyntaxNode<L> {
         let parent = self.text.parent(self.token).unwrap();
@@ -451,12 +457,13 @@ impl<L: Language> fmt::Display for SyntaxNode<L> {
 impl<L: Language> fmt::Debug for SyntaxToken<L> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}@{:?}", self.kind(), self.text_range())?;
-        let text = self.text();
-        if text.as_str().len() < 25 {
+        #[allow(deprecated)]
+        let text = self.text_str();
+        if text.len() < 25 {
             write!(f, " {text:?}")?;
         } else {
-            let idx = text.as_str().floor_char_boundary(25);
-            write!(f, " {:?}", format!("{} ...", &text.as_str()[..idx]))?;
+            let idx = text.floor_char_boundary(25);
+            write!(f, " {:?}", format!("{} ...", &text[..idx]))?;
         }
         Ok(())
     }
