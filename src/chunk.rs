@@ -247,6 +247,19 @@ impl<L: Language> ParseChunk<L> {
             TokenAtOffset::Single(right)
         }
     }
+
+    pub(crate) fn covering_element(&self, el: ElementId, range: TextRange) -> ElementId {
+        let lhs = self.token_at_offset_in_subtree(el, range.start());
+        if range.is_empty() {
+            return lhs.right_biased().unwrap_or(el);
+        }
+        let lhs = lhs.right_biased().unwrap();
+        let rhs = self
+            .token_at_offset_in_subtree(el, range.end())
+            .left_biased()
+            .unwrap();
+        ElementId::new(self.tree.lca(lhs.handle(), rhs.handle()))
+    }
 }
 
 /// An opaque handle to some element

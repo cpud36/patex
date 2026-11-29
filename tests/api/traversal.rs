@@ -4,7 +4,7 @@ use std::iter;
 
 use expect_test::expect;
 use patex::{AsElement, NodeOrToken};
-use text_size::TextSize;
+use text_size::{TextRange, TextSize};
 
 use crate::{
     slang::{self, SyntaxKind::*, SyntaxNode, SyntaxToken},
@@ -19,6 +19,15 @@ use super::{
 #[test]
 fn smoke() {
     check("(a b c d)");
+}
+
+#[test]
+fn smoke_manual() {
+    let src = "(a b) (c d)";
+    let root = slang::parse(src).syntax();
+    // eprintln!("root = {root:#?}");
+
+    check_covering_element(&root, TextRange::new(TextSize::new(0), TextSize::new(6)));
 }
 
 #[test]
@@ -940,6 +949,33 @@ fn check_traversal_node(node: &SyntaxNode) {
         node.children()
             .eq(node.children_with_tokens().filter_map(|it| it.into_node())),
     );
+
+    check_all_covering_element(node);
+}
+
+fn check_all_covering_element(parent: &SyntaxNode) {
+    let start: u32 = parent.text_range().start().into();
+    let end: u32 = parent.text_range().end().into();
+    for a in start..=end {
+        for b in a..=end {
+            let range = TextRange::new(TextSize::new(a), TextSize::new(b));
+            check_covering_element(parent, range);
+        }
+    }
+}
+
+fn check_covering_element(parent: &SyntaxNode, range: TextRange) {
+    let el = parent.covering_element(range);
+    assert!(el.text_range().contains_range(range));
+    if let Some(node) = el.as_node()
+        && let Some(child) = node
+            .children_with_tokens()
+            .find(|it| it.text_range().contains_range(range))
+    {
+        panic!(
+            "covering element @{range:?} found element {node:?}, but its child is better {child:?}\n{parent:#?}"
+        )
+    }
 }
 
 fn eq<A: AsElement, B: AsElement<Lang = A::Lang>>(a: Option<A>, b: Option<B>) -> bool {

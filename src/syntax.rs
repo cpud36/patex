@@ -246,6 +246,21 @@ impl<L: Language> SyntaxNode<L> {
                 token,
             })
     }
+
+    /// Return the deepest node or token in the current subtree that fully
+    /// contains the range. If the range is empty and is contained in two leaf
+    /// nodes, either one can be returned.
+    ///
+    /// Precondition: range must be contained withing the current node
+    pub fn covering_element(&self, range: TextRange) -> SyntaxElement<L> {
+        let node_range = self.text_range();
+        assert!(
+            node_range.contains_range(range),
+            "Bad offset: node range {node_range:?} range {range:?}"
+        );
+        let el = self.chunk.covering_element(self.node, range);
+        self.chunk.new_element(el)
+    }
 }
 
 impl<L: Language> SyntaxToken<L> {
