@@ -606,3 +606,53 @@ impl<L: Language> Iterator for DescendantsWithTokens<L> {
         })
     }
 }
+
+/// A "pointer" to a [`SyntaxNode`], via location in the source code.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct SyntaxNodePtr<L: Language> {
+    kind: L::Kind,
+    range: TextRange,
+    node: ElementId,
+}
+
+impl<L: Language> SyntaxNodePtr<L> {
+    /// Returns a [`SyntaxNodePtr`] for the node.
+    pub fn new(node: &SyntaxNode<L>) -> Self {
+        Self {
+            kind: node.kind(),
+            range: node.text_range(),
+            node: node.node,
+        }
+    }
+
+    /// "Dereferences" the pointer to get the [`SyntaxNode`] it points to.
+    ///
+    /// Returns `None` if the node is not found, so make sure that the `root`
+    /// syntax tree is equivalent to (i.e. is build from the same text from) the
+    /// tree which was originally used to get this [`SyntaxNodePtr`].
+    ///
+    /// Also returns `None` if `root` is not actually a root (i.e. it has a
+    /// parent).
+    pub fn to_node(&self, root: &SyntaxNode<L>) -> SyntaxNode<L> {
+        assert!(
+            root.parent().is_none()
+                && root.chunk.is_node(self.node)
+                && root.chunk.kind(self.node) == self.kind,
+            "can't resolve {self:?} with {root:?}"
+        );
+        SyntaxNode {
+            chunk: root.chunk.clone(),
+            node: self.node,
+        }
+    }
+
+    /// Returns the kind of the syntax node this points to.
+    pub fn kind(&self) -> L::Kind {
+        self.kind
+    }
+
+    /// Returns the range of the syntax node this points to.
+    pub fn text_range(&self) -> TextRange {
+        self.range
+    }
+}

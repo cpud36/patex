@@ -209,7 +209,7 @@ pub use crate::{
     shortcuts::TokenAtOffset,
     syntax::{
         DescendantsWithTokens, PreorderWithTokens, SyntaxAncestors, SyntaxChildren, SyntaxElement,
-        SyntaxElementChildren, SyntaxNode, SyntaxToken,
+        SyntaxElementChildren, SyntaxNode, SyntaxNodePtr, SyntaxToken,
     },
     traits::{AsElement, AsNode, AsToken},
     walk::WalkEvent,
