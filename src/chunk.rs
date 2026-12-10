@@ -6,7 +6,7 @@ use std::{fmt, marker::PhantomData};
 
 use text_size::{TextRange, TextSize};
 
-use crate::{Language, TokenAtOffset, succinct};
+use crate::{Language, TokenAtOffset, cursor, succinct};
 
 /// Represents a continuous chunk of text that spans a single subtree.
 ///
@@ -133,11 +133,9 @@ impl<L: Language> ParseChunk<L> {
         TextRange::new(start, end)
     }
 
-    pub(crate) fn text(&self, el: ElementId) -> TextSlice<'_> {
-        TextSlice {
-            str: &self.str,
-            range: self.text_range(el),
-        }
+    /// Only needed to implement [`crate::SyntaxToken::text_str`]
+    pub(crate) fn text_for_range(&self, range: TextRange) -> &str {
+        &self.str[range]
     }
 
     pub(crate) fn is_node(&self, el: ElementId) -> bool {
@@ -291,12 +289,30 @@ impl ElementId {
 ///
 /// [`ParseText`]: crate::ParseText
 #[derive(Clone)]
-pub struct TextSlice<'a> {
-    str: &'a str,
+pub struct TextSlice<L: Language> {
+    chunk: cursor::ParseCursor<L>,
     range: TextRange,
 }
 
-impl<'a> TextSlice<'a> {
+impl<L: Language> Eq for TextSlice<L> {}
+
+impl<L: Language> PartialEq for TextSlice<L> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.range.len() != other.range.len() {
+            return false;
+        }
+        if self.range == other.range && self.chunk == other.chunk {
+            return true;
+        }
+        self.as_str() == other.as_str()
+    }
+}
+
+impl<L: Language> TextSlice<L> {
+    pub(crate) fn new(chunk: cursor::ParseCursor<L>, range: TextRange) -> Self {
+        Self { chunk, range }
+    }
+
     /// Length of this text
     pub fn len(&self) -> TextSize {
         self.range.len()
@@ -307,12 +323,8 @@ impl<'a> TextSlice<'a> {
         self.range.is_empty()
     }
 
-    fn as_str(&self) -> &'a str {
-        &self.str[self.range]
-    }
-
-    pub(crate) fn try_to_str(&self) -> Option<&'a str> {
-        Some(self.as_str())
+    fn as_str(&self) -> &str {
+        &self.chunk.str[self.range]
     }
 
     /// Runs fold over all chunks of this text.
@@ -335,13 +347,13 @@ impl<'a> TextSlice<'a> {
     }
 }
 
-impl<'a> fmt::Debug for TextSlice<'a> {
+impl<L: Language> fmt::Debug for TextSlice<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         fmt::Debug::fmt(self.as_str(), f)
     }
 }
 
-impl<'a> fmt::Display for TextSlice<'a> {
+impl<L: Language> fmt::Display for TextSlice<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.try_for_each_chunk(|chunk| fmt::Display::fmt(chunk, f))
     }

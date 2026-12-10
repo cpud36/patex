@@ -83,8 +83,8 @@ impl<L: Language> SyntaxNode<L> {
     /// Returns the actual string contents of this node.
     ///
     /// The string contents are equal to the text of the children combined sequentially.
-    pub fn text(&self) -> TextSlice<'_> {
-        self.chunk.text(self.node)
+    pub fn text(&self) -> TextSlice<L> {
+        TextSlice::new(self.chunk.clone(), self.text_range())
     }
 
     /// Finds a parent node. Returns None for the root.
@@ -291,14 +291,14 @@ impl<L: Language> SyntaxToken<L> {
     }
 
     /// Text attached to this token.
-    pub fn text(&self) -> TextSlice<'_> {
-        self.chunk.text(self.token)
+    pub fn text(&self) -> TextSlice<L> {
+        TextSlice::new(self.chunk.clone(), self.text_range())
     }
 
     /// Text as a single continious string.
     #[deprecated = "In the future we might split large tokens into multiple chunks. Use Self::text instead"]
     pub fn text_str(&self) -> &str {
-        self.text().try_to_str().unwrap()
+        self.chunk.text_for_range(self.text_range())
     }
 
     /// Parent node of this token. Always exists, since a token cannot be root.
@@ -391,7 +391,7 @@ impl<L: Language> SyntaxElement<L> {
     }
 
     /// Text that this element covers.
-    pub fn text(&self) -> TextSlice<'_> {
+    pub fn text(&self) -> TextSlice<L> {
         match self {
             NodeOrToken::Node(it) => it.text(),
             NodeOrToken::Token(it) => it.text(),
