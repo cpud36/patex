@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{fmt, sync::Arc};
 
 use crate::{Language, chunk};
 
@@ -8,9 +8,15 @@ use crate::{Language, chunk};
 /// It is also intended to be shared, contains an Arc inside.
 ///
 /// The syntax tree must have a single root, and it must be a node.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ParseText<L: Language> {
     chunk: Arc<chunk::ParseChunk<L>>,
+}
+
+impl<L: Language> fmt::Debug for ParseText<L> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.chunk.as_str(), f)
+    }
 }
 
 impl<L: Language> ParseText<L> {
@@ -22,12 +28,24 @@ impl<L: Language> ParseText<L> {
         ParseBuilder::new()
     }
 
+    pub(crate) fn from_chunk(chunk: chunk::ParseChunk<L>) -> ParseText<L> {
+        ParseText {
+            chunk: Arc::new(chunk),
+        }
+    }
+
     pub(crate) fn key(&self) -> *const () {
         Arc::as_ptr(&self.chunk).cast()
     }
 
     pub(crate) fn chunk(&self) -> &chunk::ParseChunk<L> {
         &self.chunk
+    }
+}
+
+impl<L: Language> Default for ParseBuilder<L> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -77,9 +95,7 @@ impl<L: Language> ParseBuilder<L> {
     pub fn finish(self) -> ParseText<L> {
         assert!(self.depth == 0, "unclosed syntax tree");
         assert!(!self.chunk.is_empty(), "empty syntax tree");
-        ParseText {
-            chunk: Arc::new(self.chunk.finish()),
-        }
+        ParseText::from_chunk(self.chunk.finish())
     }
 
     /// Appends a token with given kind and corresponding text to the current open node.

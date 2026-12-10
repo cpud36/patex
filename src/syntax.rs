@@ -298,7 +298,7 @@ impl<L: Language> SyntaxToken<L> {
     /// Text as a single continious string.
     #[deprecated = "In the future we might split large tokens into multiple chunks. Use Self::text instead"]
     pub fn text_str(&self) -> &str {
-        self.chunk.text_for_range(self.text_range())
+        &self.chunk.as_str()[self.text_range()]
     }
 
     /// Parent node of this token. Always exists, since a token cannot be root.

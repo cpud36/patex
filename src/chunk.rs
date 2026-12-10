@@ -14,6 +14,7 @@ use crate::{Language, TokenAtOffset, cursor, succinct};
 /// 1. TextSize, or char offset - represents each byte offset in the string, like regular indexes to `&str`.
 /// 2. Element index - a continuous index of nodes and tokens in their preorder.
 /// 3. Element handle - indexes a node or a token in the tree. It is not continuous. See [`ElementId`].
+#[derive(PartialEq, Eq)]
 pub(crate) struct ParseChunk<L: Language> {
     str: String,
     /// Indexed by TextSize. Puts 1 on all positions where a token starts.
@@ -133,9 +134,8 @@ impl<L: Language> ParseChunk<L> {
         TextRange::new(start, end)
     }
 
-    /// Only needed to implement [`crate::SyntaxToken::text_str`]
-    pub(crate) fn text_for_range(&self, range: TextRange) -> &str {
-        &self.str[range]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.str
     }
 
     pub(crate) fn is_node(&self, el: ElementId) -> bool {

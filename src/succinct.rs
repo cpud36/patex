@@ -13,6 +13,14 @@ pub(crate) struct BitVecBuilder {
     vec: vers_vecs::BitVec,
 }
 
+impl Eq for RankSelect {}
+
+impl PartialEq for RankSelect {
+    fn eq(&self, other: &Self) -> bool {
+        self.vec == other.vec
+    }
+}
+
 impl BitVecBuilder {
     pub(crate) fn with_capacity(capacity: usize) -> BitVecBuilder {
         BitVecBuilder {
@@ -89,6 +97,14 @@ pub(crate) struct BpTree {
 #[derive(Default)]
 pub(crate) struct BpTreeBuilder {
     bp: vers_vecs::BpBuilder,
+}
+
+impl Eq for BpTree {}
+
+impl PartialEq for BpTree {
+    fn eq(&self, other: &Self) -> bool {
+        self.bp.iter().eq(other.bp.iter())
+    }
 }
 
 impl BpTreeBuilder {
