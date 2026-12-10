@@ -473,13 +473,13 @@ impl<L: Language> fmt::Display for SyntaxNode<L> {
 impl<L: Language> fmt::Debug for SyntaxToken<L> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}@{:?}", self.kind(), self.text_range())?;
-        #[allow(deprecated)]
-        let text = self.text_str();
-        if text.len() < 25 {
+        let text = self.text();
+        if text.len() < TextSize::new(25) {
             write!(f, " {text:?}")?;
         } else {
-            let idx = text.floor_char_boundary(25);
-            write!(f, " {:?}", format!("{} ...", &text[..idx]))?;
+            let end = TextSize::new(text.floor_char_boundary(25) as u32);
+            let range = TextRange::new(TextSize::new(0), end);
+            write!(f, " {:?}", format!("{} ...", text.slice(range)))?;
         }
         Ok(())
     }

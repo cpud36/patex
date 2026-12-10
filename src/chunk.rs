@@ -361,6 +361,10 @@ impl<L: Language> TextSlice<L> {
     pub fn for_each_chunk(&self, mut f: impl FnMut(&str)) {
         f(self.as_str())
     }
+
+    pub(crate) fn floor_char_boundary(&self, index: usize) -> usize {
+        self.as_str().floor_char_boundary(index)
+    }
 }
 
 impl<L: Language> fmt::Debug for TextSlice<L> {
