@@ -327,6 +327,22 @@ impl<L: Language> TextSlice<L> {
         &self.chunk.str[self.range]
     }
 
+    /// Slices this text slice to a given range.
+    /// Range is specified relative to the slice: 0..self.len().
+    pub fn slice(&self, range: TextRange) -> TextSlice<L> {
+        let range = range + self.range.start();
+        assert!(
+            self.range.contains_range(range),
+            "invalid slice, range {:?}, slice {:?}",
+            self.range,
+            range
+        );
+        TextSlice {
+            chunk: self.chunk.clone(),
+            range,
+        }
+    }
+
     /// Runs fold over all chunks of this text.
     pub fn try_fold_chunks<T, E>(
         &self,
@@ -356,5 +372,43 @@ impl<L: Language> fmt::Debug for TextSlice<L> {
 impl<L: Language> fmt::Display for TextSlice<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.try_for_each_chunk(|chunk| fmt::Display::fmt(chunk, f))
+    }
+}
+
+impl<L: Language> From<TextSlice<L>> for String {
+    fn from(text: TextSlice<L>) -> String {
+        text.to_string()
+    }
+}
+
+impl<L: Language> PartialEq<str> for TextSlice<L> {
+    fn eq(&self, mut rhs: &str) -> bool {
+        self.try_for_each_chunk(|chunk| {
+            if !rhs.starts_with(chunk) {
+                return Err(());
+            }
+            rhs = &rhs[chunk.len()..];
+            Ok(())
+        })
+        .is_ok()
+            && rhs.is_empty()
+    }
+}
+
+impl<L: Language> PartialEq<TextSlice<L>> for str {
+    fn eq(&self, rhs: &TextSlice<L>) -> bool {
+        rhs == self
+    }
+}
+
+impl<L: Language> PartialEq<&'_ str> for TextSlice<L> {
+    fn eq(&self, rhs: &&str) -> bool {
+        self == *rhs
+    }
+}
+
+impl<L: Language> PartialEq<TextSlice<L>> for &'_ str {
+    fn eq(&self, rhs: &TextSlice<L>) -> bool {
+        rhs == self
     }
 }
