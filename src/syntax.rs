@@ -55,7 +55,7 @@ pub struct SyntaxNode<L: Language> {
 /// Identity-based equality and cursor semantics like [`SyntaxNode`].
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct SyntaxToken<L: Language> {
-    text: ParseCursor<L>,
+    chunk: ParseCursor<L>,
     token: ElementId,
 }
 
@@ -144,7 +144,7 @@ impl<L: Language> SyntaxNode<L> {
     /// For example, if the first child is a node, then the first token is likely inside the child (the child might be empty).
     pub fn first_token(&self) -> Option<SyntaxToken<L>> {
         Some(SyntaxToken {
-            text: self.chunk.clone(),
+            chunk: self.chunk.clone(),
             token: self.chunk.first_token(self.node)?,
         })
     }
@@ -155,7 +155,7 @@ impl<L: Language> SyntaxNode<L> {
     /// For example, if the last child is a node, then the last token is likely inside the child.
     pub fn last_token(&self) -> Option<SyntaxToken<L>> {
         Some(SyntaxToken {
-            text: self.chunk.clone(),
+            chunk: self.chunk.clone(),
             token: self.chunk.last_token(self.node)?,
         })
     }
@@ -258,7 +258,7 @@ impl<L: Language> SyntaxNode<L> {
         self.chunk
             .token_at_offset_in_subtree(self.node, offset)
             .map(|token| SyntaxToken {
-                text: self.chunk.clone(),
+                chunk: self.chunk.clone(),
                 token,
             })
     }
@@ -282,17 +282,17 @@ impl<L: Language> SyntaxNode<L> {
 impl<L: Language> SyntaxToken<L> {
     /// Returns this token's kind.
     pub fn kind(&self) -> L::Kind {
-        self.text.kind(self.token)
+        self.chunk.kind(self.token)
     }
 
     /// Text range that this token represents.
     pub fn text_range(&self) -> TextRange {
-        self.text.text_range(self.token)
+        self.chunk.text_range(self.token)
     }
 
     /// Text attached to this token.
     pub fn text(&self) -> TextSlice<'_> {
-        self.text.text(self.token)
+        self.chunk.text(self.token)
     }
 
     /// Text as a single continious string.
@@ -303,9 +303,9 @@ impl<L: Language> SyntaxToken<L> {
 
     /// Parent node of this token. Always exists, since a token cannot be root.
     pub fn parent(&self) -> SyntaxNode<L> {
-        let parent = self.text.parent(self.token).unwrap();
+        let parent = self.chunk.parent(self.token).unwrap();
         SyntaxNode {
-            chunk: self.text.clone(),
+            chunk: self.chunk.clone(),
             node: parent,
         }
     }
@@ -324,16 +324,16 @@ impl<L: Language> SyntaxToken<L> {
     ///
     /// Only limited to the children of our parent, does not walk past them.
     pub fn next_sibling_or_token(&self) -> Option<SyntaxElement<L>> {
-        let sibling = self.text.next_sibling_element(self.token)?;
-        Some(self.text.new_element(sibling))
+        let sibling = self.chunk.next_sibling_element(self.token)?;
+        Some(self.chunk.new_element(sibling))
     }
 
     /// Finds previous sibling element inside the parent.
     ///
     /// Only limited to the children of our parent, does not walk past them.
     pub fn prev_sibling_or_token(&self) -> Option<SyntaxElement<L>> {
-        let sibling = self.text.prev_sibling_element(self.token)?;
-        Some(self.text.new_element(sibling))
+        let sibling = self.chunk.prev_sibling_element(self.token)?;
+        Some(self.chunk.new_element(sibling))
     }
 
     /// Finds next token in the whole tree.
@@ -341,8 +341,8 @@ impl<L: Language> SyntaxToken<L> {
     /// May walk past the parent.
     pub fn next_token(&self) -> Option<SyntaxToken<L>> {
         Some(SyntaxToken {
-            text: self.text.clone(),
-            token: self.text.next_token(self.token)?,
+            chunk: self.chunk.clone(),
+            token: self.chunk.next_token(self.token)?,
         })
     }
 
@@ -351,8 +351,8 @@ impl<L: Language> SyntaxToken<L> {
     /// May walk past the parent.
     pub fn prev_token(&self) -> Option<SyntaxToken<L>> {
         Some(SyntaxToken {
-            text: self.text.clone(),
-            token: self.text.prev_token(self.token)?,
+            chunk: self.chunk.clone(),
+            token: self.chunk.prev_token(self.token)?,
         })
     }
 }
@@ -366,7 +366,7 @@ impl<L: Language> ParseCursor<L> {
             })
         } else {
             NodeOrToken::Token(SyntaxToken {
-                text: self.clone(),
+                chunk: self.clone(),
                 token: el,
             })
         }
