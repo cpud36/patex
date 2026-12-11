@@ -1,92 +1,235 @@
 //! Wraps existing succinct data structures. We will likely need to implement custom variations at some point.
 
-use std::mem;
+mod broadword;
+mod bitvec;
 
+use std::{fmt, mem};
+
+pub(self) use self::bitvec::BitVec;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
-pub(crate) struct RankSelect {
-    vec: vers_vecs::RsVec,
+#[derive(Default)]
+pub(crate) struct RankSelect1 {
+    data: BitVec,
+    rank1: usize,
 }
 
 #[derive(Default)]
-pub(crate) struct BitVecBuilder {
-    vec: vers_vecs::BitVec,
+pub(crate) struct RankSelectBuilder {
+    rs: RankSelect1,
+    vs: vers_vecs::BitVec,
+}
+
+impl fmt::Debug for RankSelect1 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.data, f)
+    }
+}
+
+impl Eq for RankSelect1 {}
+
+impl PartialEq for RankSelect1 {
+    fn eq(&self, other: &Self) -> bool {
+        // first compare the rank1 - just for fast check
+        self.rank1 == other.rank1 && self.data == other.data
+    }
+}
+
+impl RankSelectBuilder {
+    pub(crate) fn with_capacity(capacity: usize) -> RankSelectBuilder {
+        RankSelectBuilder {
+            rs: RankSelect1 {
+                data: BitVec::with_capacity(capacity),
+                rank1: 0,
+            },
+            vs: vers_vecs::BitVec::with_capacity(capacity),
+        }
+    }
+
+    pub(crate) fn finish(self) -> RankSelect {
+        RankSelect {
+            rs: self.rs,
+            vs: vers_vecs::RsVec::from_bit_vec(self.vs),
+        }
+    }
+
+    pub(crate) fn push1(&mut self) {
+        self.push(1);
+    }
+
+    pub(crate) fn push0(&mut self) {
+        self.push(0);
+    }
+
+    fn push(&mut self, bit: u8) {
+        self.rs.data.push(bit);
+        self.rs.rank1 += (bit & 1) as usize;
+        self.vs.append_bit_u8(bit);
+    }
+}
+
+impl RankSelect1 {
+    /// Returns whether there are no bits
+    pub(crate) fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
+
+    /// Returns the total number of bits in this
+    pub(crate) fn len(&self) -> usize {
+        self.data.len()
+    }
+
+    /// Gets bit at given position
+    pub(crate) fn get(&self, index: usize) -> Option<u8> {
+        self.data.get(index)
+    }
+
+    /// Returns if the entry at idx is `1`
+    pub(crate) fn is1(&self, index: usize) -> bool {
+        self.data.is1(index)
+    }
+
+    /// Returns if the entry at idx is `0`
+    pub(crate) fn is0(&self, index: usize) -> bool {
+        !self.is1(index)
+    }
+
+    /// Returns the total number of 1s
+    pub(crate) fn count1(&self) -> usize {
+        self.rank1
+    }
+
+    /// Returns the number of 1s in given range
+    ///
+    /// On out of bounds returns the total number of 1s.
+    pub(crate) fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
+        if range.end >= self.len() {
+            return self.count1();
+        }
+
+        self.data.rank1(0..range.end)
+    }
+
+    /// Returns insert position of the nth 0-bit.
+    ///
+    /// That is a bit with given rank, or returns the len if the rank is too large.
+    pub(crate) fn select1(&self, rank: usize) -> usize {
+        if rank >= self.rank1 {
+            return self.len();
+        }
+
+        self.data.select1(0, rank)
+    }
+
+    pub(crate) fn successor1(&self, idx: usize) -> Option<usize> {
+        if self.is_empty() {
+            return None;
+        }
+        let one_at_idx = self.get(idx)? as usize;
+        let rank = self.rank1(..idx) + one_at_idx;
+        if rank >= self.rank1 {
+            return None;
+        }
+
+        Some(self.select1(rank))
+    }
+
+    pub(crate) fn predecessor1(&self, idx: usize) -> Option<usize> {
+        if self.is_empty() {
+            return None;
+        }
+        let rank = self.rank1(..idx).checked_sub(1)?;
+        if rank >= self.rank1 {
+            return None;
+        }
+
+        Some(self.select1(rank))
+    }
+}
+
+pub(crate) struct RankSelect {
+    rs: RankSelect1,
+    vs: vers_vecs::RsVec,
+}
+
+impl fmt::Debug for RankSelect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (idx, (x, y)) in self.rs.data.iter().zip(self.vs.iter()).enumerate() {
+            if idx > 0 && idx.is_multiple_of(8) {
+                write!(f, "_")?;
+            }
+            let c = match (x != 0, y != 0) {
+                (true, true) => '1',
+                (false, false) => '0',
+                (true, false) => 'A',
+                (false, true) => 'B',
+            };
+            write!(f, "{c}")?;
+        }
+        Ok(())
+    }
 }
 
 impl Eq for RankSelect {}
 
 impl PartialEq for RankSelect {
     fn eq(&self, other: &Self) -> bool {
-        self.vec == other.vec
+        self.rs == other.rs
     }
 }
 
-impl BitVecBuilder {
-    pub(crate) fn with_capacity(capacity: usize) -> BitVecBuilder {
-        BitVecBuilder {
-            vec: vers_vecs::BitVec::with_capacity(capacity),
+macro_rules! check {
+    ($self:ident.rs.$f:ident($($args:expr),* $(,)?), $vs:expr) => {{
+        let vs = $vs;
+        let rs = $self.rs.$f($($args),*);
+        if vs != rs {
+            let args = vec![$(format!("{:?}", $args)),*].join(", ");
+            panic!(
+                "behaviour difference on {}({}): rs={rs:?} vs={vs:?}\n\tbits=[{:?}]\n\tnote: A, B - bit present only in rs/vs",
+                stringify!($f), args, $self
+            );
         }
-    }
-
-    pub(crate) fn push1(&mut self) {
-        self.vec.append_bit(1);
-    }
-
-    pub(crate) fn push0(&mut self) {
-        self.vec.append_bit(0);
-    }
-
-    pub(crate) fn finish(self) -> RankSelect {
-        RankSelect {
-            vec: vers_vecs::RsVec::from_bit_vec(self.vec),
-        }
-    }
+        rs
+    }};
 }
 
 impl RankSelect {
-    #[expect(unused)]
-    pub(crate) fn len(&self) -> usize {
-        self.vec.len()
-    }
-
     /// Returns if the entry at idx is `1`
-    pub(crate) fn is1(&self, idx: usize) -> bool {
-        self.vec.get(idx) == Some(1)
+    pub(crate) fn is1(&self, index: usize) -> bool {
+        check!(self.rs.is1(index), self.vs.get(index) == Some(1))
     }
 
     /// Returns if the entry at idx is `0`
-    pub(crate) fn is0(&self, idx: usize) -> bool {
-        !self.is1(idx)
+    pub(crate) fn is0(&self, index: usize) -> bool {
+        check!(self.rs.is0(index), self.vs.get(index) != Some(1))
     }
 
-    /// Returns a number of 0s in first idx entries
-    #[expect(unused)]
-    pub(crate) fn rank0(&self, idx: usize) -> usize {
-        self.vec.rank0(idx)
+    /// Returns the number of 1s in given range
+    ///
+    /// On out of bounds returns the total number of 1s.
+    pub(crate) fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
+        check!(self.rs.rank1(range), self.vs.rank1(range.end))
     }
 
-    /// Returns a number of 1s in first idx entries
-    pub(crate) fn rank1(&self, idx: usize) -> usize {
-        self.vec.rank1(idx)
-    }
-
-    /// Returns an index of idx-th `0`.
-    #[expect(unused)]
-    pub(crate) fn select0(&self, idx: usize) -> usize {
-        self.vec.select0(idx)
-    }
-
-    /// Returns an index of idx-th `1`.
-    pub(crate) fn select1(&self, idx: usize) -> usize {
-        self.vec.select1(idx)
+    /// Returns insert position of the nth 1-bit.
+    ///
+    /// That is a bit with given rank, or returns the len if the rank is too large.
+    pub(crate) fn select1(&self, rank: usize) -> usize {
+        check!(self.rs.select1(rank), self.vs.select1(rank))
     }
 
     pub(crate) fn successor1(&self, idx: usize) -> Option<usize> {
-        Some(self.vec.successor1(idx)? as usize)
+        check!(
+            self.rs.successor1(idx),
+            self.vs.successor1(idx).map(|it| it as usize)
+        )
     }
 
     pub(crate) fn predecessor1(&self, idx: usize) -> Option<usize> {
-        Some(self.vec.predecessor1(idx)? as usize)
+        check!(
+            self.rs.predecessor1(idx),
+            self.vs.predecessor1(idx).map(|it| it as usize)
+        )
     }
 }
 

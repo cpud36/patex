@@ -34,10 +34,10 @@ pub(crate) struct ParseChunk<L: Language> {
 
 pub(crate) struct ParseBuilder<L: Language> {
     str: String,
-    token_start: succinct::BitVecBuilder,
+    token_start: succinct::RankSelectBuilder,
 
     tree: succinct::BpTreeBuilder,
-    is_token: succinct::BitVecBuilder,
+    is_token: succinct::RankSelectBuilder,
     kinds: Vec<L::Kind>,
 
     lang: PhantomData<L>,
@@ -47,9 +47,9 @@ impl<L: Language> ParseBuilder<L> {
     pub(crate) fn new() -> ParseBuilder<L> {
         ParseBuilder {
             str: String::new(),
-            token_start: succinct::BitVecBuilder::default(),
+            token_start: succinct::RankSelectBuilder::default(),
             tree: succinct::BpTreeBuilder::default(),
-            is_token: succinct::BitVecBuilder::default(),
+            is_token: succinct::RankSelectBuilder::default(),
             kinds: Vec::new(),
             lang: PhantomData,
         }
@@ -64,9 +64,9 @@ impl<L: Language> ParseBuilder<L> {
     pub(crate) fn with_capacity(text_cap: usize, elem_cap: usize) -> ParseBuilder<L> {
         ParseBuilder {
             str: String::with_capacity(text_cap),
-            token_start: succinct::BitVecBuilder::with_capacity(text_cap),
+            token_start: succinct::RankSelectBuilder::with_capacity(text_cap),
             tree: succinct::BpTreeBuilder::with_capacity(elem_cap),
-            is_token: succinct::BitVecBuilder::with_capacity(elem_cap * 2),
+            is_token: succinct::RankSelectBuilder::with_capacity(elem_cap * 2),
             kinds: Vec::with_capacity(elem_cap),
             lang: PhantomData,
         }
@@ -124,10 +124,10 @@ impl<L: Language> ParseChunk<L> {
     }
 
     pub(crate) fn text_range(&self, el: ElementId) -> TextRange {
-        let first_token = self.is_token.rank1(el.handle());
+        let first_token = self.is_token.rank1(..el.handle());
         let last_token = {
             let close = self.tree.close(el.handle());
-            self.is_token.rank1(close)
+            self.is_token.rank1(..close)
         };
         let start = TextSize::new(self.token_start.select1(first_token) as u32);
         let end = TextSize::new(self.token_start.select1(last_token) as u32);
@@ -230,7 +230,7 @@ impl<L: Language> ParseChunk<L> {
     }
 
     fn token_at_offset(&self, offset: TextSize) -> TokenAtOffset<ElementId> {
-        let token_rank = self.token_start.rank1(u32::from(offset) as usize);
+        let token_rank = self.token_start.rank1(..u32::from(offset) as usize);
         let boundary = self.token_start.is1(u32::from(offset) as usize);
         let token_index = token_rank.saturating_sub(!boundary as usize);
         let right = ElementId::new(self.is_token.select1(token_index));
