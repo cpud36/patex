@@ -1,9 +1,11 @@
+#![allow(missing_docs)]
+
 use std::fmt;
 
 use super::succinct::{BitVec, RankSelect};
 
 #[track_caller]
-pub(crate) fn parse_rs(s: &str) -> RankSelect {
+pub fn parse_rs(s: &str) -> RankSelect {
     let rs = RankSelect::from_bits(s.parse().unwrap());
     let actual = format!("{rs:?}");
     assert!(clean(&actual) == clean(s), "parsed {s} into {actual}");
@@ -16,18 +18,18 @@ pub(crate) fn parse_rs(s: &str) -> RankSelect {
 }
 
 #[track_caller]
-pub(crate) fn full_check(s: &str) {
+pub fn full_check(s: &str) {
     let rs = parse_rs(s);
     full_test_rs(&rs);
 }
 
 #[track_caller]
-pub(crate) fn full_test_bits(bits: BitVec) {
+pub fn full_test_bits(bits: BitVec) {
     full_test_rs(&RankSelect::from_bits(bits));
 }
 
 #[track_caller]
-pub(crate) fn full_test_rs(rs: &RankSelect) {
+pub fn full_test_rs(rs: &RankSelect) {
     let mut total_ones = 0;
     let mut pred1 = None;
     // this is incorrect if the first bit is one,
@@ -54,7 +56,7 @@ pub(crate) fn full_test_rs(rs: &RankSelect) {
 }
 
 /// Replicates a value in big-endian
-pub(crate) fn replicate(value: u64, nbits: usize, len: usize) -> BitVec {
+pub fn replicate(value: u64, nbits: usize, len: usize) -> BitVec {
     assert!(nbits > 0);
     let mut iter = (0..).flat_map(|_| {
         (0..nbits)
@@ -70,7 +72,7 @@ pub(crate) fn replicate(value: u64, nbits: usize, len: usize) -> BitVec {
     bits
 }
 
-pub(crate) struct CheckedRankSelect {
+pub struct CheckedRankSelect {
     rs: RankSelect,
     vs: vers_vecs::RsVec,
 }
@@ -117,11 +119,11 @@ macro_rules! check {
 }
 
 impl CheckedRankSelect {
-    pub(crate) fn parse(s: &str) -> CheckedRankSelect {
+    pub fn parse(s: &str) -> CheckedRankSelect {
         CheckedRankSelect::new(parse_rs(s))
     }
 
-    pub(crate) fn new(rs: RankSelect) -> CheckedRankSelect {
+    pub fn new(rs: RankSelect) -> CheckedRankSelect {
         let bits = vers_vecs::BitVec::from_bool_iter(rs.data.iter().map(|it| it != 0));
         CheckedRankSelect {
             rs,
@@ -130,37 +132,39 @@ impl CheckedRankSelect {
     }
 
     /// Returns if the entry at idx is `1`
-    pub(crate) fn is1(&self, index: usize) -> bool {
+    pub fn is1(&self, index: usize) -> bool {
         check!(self.rs.is1(index), self.vs.get(index) == Some(1))
     }
 
     /// Returns if the entry at idx is `0`
-    pub(crate) fn is0(&self, index: usize) -> bool {
+    pub fn is0(&self, index: usize) -> bool {
         check!(self.rs.is0(index), self.vs.get(index) != Some(1))
     }
 
     /// Returns the number of 1s in given range
     ///
     /// On out of bounds returns the total number of 1s.
-    pub(crate) fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
+    pub fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
         check!(self.rs.rank1(range), self.vs.rank1(range.end))
     }
 
     /// Returns insert position of the nth 1-bit.
     ///
     /// That is a bit with given rank, or returns the len if the rank is too large.
-    pub(crate) fn select1(&self, rank: usize) -> usize {
+    pub fn select1(&self, rank: usize) -> usize {
         check!(self.rs.select1(rank), self.vs.select1(rank))
     }
 
-    pub(crate) fn successor1(&self, idx: usize) -> Option<usize> {
+    /// Finds index of the next 1-bit.
+    pub fn successor1(&self, idx: usize) -> Option<usize> {
         check!(
             self.rs.successor1(idx),
             self.vs.successor1(idx).map(|it| it as usize)
         )
     }
 
-    pub(crate) fn predecessor1(&self, idx: usize) -> Option<usize> {
+    /// Finds index of the prev 1-bit.
+    pub fn predecessor1(&self, idx: usize) -> Option<usize> {
         check!(
             self.rs.predecessor1(idx),
             self.vs.predecessor1(idx).map(|it| it as usize)

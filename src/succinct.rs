@@ -1,20 +1,29 @@
 //! Wraps existing succinct data structures. We will likely need to implement custom variations at some point.
 
+// this module is essentially pub(crate)
+// but we mark many items as pub, to allow fuzzing this module
+#![allow(missing_docs)]
+#![cfg_attr(fuzzing, allow(unused))]
+
 mod broadword;
 mod bitvec;
 mod block_rank;
 
-#[cfg(test)]
+#[cfg(fuzzing)]
+pub use tests::support;
+
+#[cfg(any(test, fuzzing))]
 mod tests {
     pub(self) use super as succinct;
 
-    mod support;
+    pub mod support;
+    #[cfg(test)]
     mod rank_select;
 }
 
 use std::{fmt, mem};
 
-pub(self) use self::bitvec::{BitVec, Limb};
+pub use self::bitvec::{BitVec, Limb};
 use block_rank::BlockRank;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
@@ -24,14 +33,14 @@ pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
     (capacity + block_size - 1) / block_size
 }
 
-pub(crate) struct RankSelect {
+pub struct RankSelect {
     data: BitVec,
     block_rank: BlockRank,
     rank1: usize,
 }
 
 #[derive(Default)]
-pub(crate) struct RankSelectBuilder {
+pub struct RankSelectBuilder {
     data: BitVec,
     rank1: usize,
     vs: vers_vecs::BitVec,
@@ -53,7 +62,7 @@ impl PartialEq for RankSelect {
 }
 
 impl RankSelectBuilder {
-    pub(crate) fn with_capacity(capacity: usize) -> RankSelectBuilder {
+    pub fn with_capacity(capacity: usize) -> RankSelectBuilder {
         RankSelectBuilder {
             data: BitVec::with_capacity(capacity),
             rank1: 0,
@@ -61,7 +70,7 @@ impl RankSelectBuilder {
         }
     }
 
-    pub(crate) fn finish(self) -> RankSelect {
+    pub fn finish(self) -> RankSelect {
         RankSelect {
             block_rank: BlockRank::from_bits(&self.data),
             data: self.data,
@@ -69,11 +78,11 @@ impl RankSelectBuilder {
         }
     }
 
-    pub(crate) fn push1(&mut self) {
+    pub fn push1(&mut self) {
         self.push(1);
     }
 
-    pub(crate) fn push0(&mut self) {
+    pub fn push0(&mut self) {
         self.push(0);
     }
 
@@ -86,7 +95,7 @@ impl RankSelectBuilder {
 
 impl RankSelect {
     #[allow(unused)]
-    pub(crate) fn from_bits(data: BitVec) -> RankSelect {
+    pub fn from_bits(data: BitVec) -> RankSelect {
         let rank1 = data.rank1(0..data.len());
         let block_rank = BlockRank::from_bits(&data);
         RankSelect {
@@ -97,39 +106,39 @@ impl RankSelect {
     }
 
     /// Returns whether there are no bits
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
     /// Returns the total number of bits in this
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.data.len()
     }
 
     /// Gets bit at given position
-    pub(crate) fn get(&self, index: usize) -> Option<u8> {
+    pub fn get(&self, index: usize) -> Option<u8> {
         self.data.get(index)
     }
 
     /// Returns if the entry at idx is `1`
-    pub(crate) fn is1(&self, index: usize) -> bool {
+    pub fn is1(&self, index: usize) -> bool {
         self.data.is1(index)
     }
 
     /// Returns if the entry at idx is `0`
-    pub(crate) fn is0(&self, index: usize) -> bool {
+    pub fn is0(&self, index: usize) -> bool {
         !self.is1(index)
     }
 
     /// Returns the total number of 1s
-    pub(crate) fn count1(&self) -> usize {
+    pub fn count1(&self) -> usize {
         self.rank1
     }
 
     /// Returns the number of 1s in given range
     ///
     /// On out of bounds returns the total number of 1s.
-    pub(crate) fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
+    pub fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
         if range.end >= self.len() {
             return self.count1();
         }
@@ -145,7 +154,7 @@ impl RankSelect {
     /// Returns insert position of the nth 0-bit.
     ///
     /// That is a bit with given rank, or returns the len if the rank is too large.
-    pub(crate) fn select1(&self, rank: usize) -> usize {
+    pub fn select1(&self, rank: usize) -> usize {
         if rank >= self.rank1 {
             return self.len();
         }
@@ -153,7 +162,7 @@ impl RankSelect {
         self.data.select1(0, rank)
     }
 
-    pub(crate) fn successor1(&self, idx: usize) -> Option<usize> {
+    pub fn successor1(&self, idx: usize) -> Option<usize> {
         if self.is_empty() {
             return None;
         }
@@ -166,7 +175,7 @@ impl RankSelect {
         Some(self.select1(rank))
     }
 
-    pub(crate) fn predecessor1(&self, idx: usize) -> Option<usize> {
+    pub fn predecessor1(&self, idx: usize) -> Option<usize> {
         if self.is_empty() {
             return None;
         }
@@ -179,12 +188,12 @@ impl RankSelect {
     }
 }
 
-pub(crate) struct BpTree {
+pub struct BpTree {
     bp: vers_vecs::BpTree,
 }
 
 #[derive(Default)]
-pub(crate) struct BpTreeBuilder {
+pub struct BpTreeBuilder {
     bp: vers_vecs::BpBuilder,
 }
 
@@ -197,21 +206,21 @@ impl PartialEq for BpTree {
 }
 
 impl BpTreeBuilder {
-    pub(crate) fn with_capacity(capacity: usize) -> BpTreeBuilder {
+    pub fn with_capacity(capacity: usize) -> BpTreeBuilder {
         BpTreeBuilder {
             bp: vers_vecs::BpBuilder::with_capacity(capacity as u64),
         }
     }
 
-    pub(crate) fn open(&mut self) {
+    pub fn open(&mut self) {
         self.bp.enter_node();
     }
 
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         self.bp.leave_node();
     }
 
-    pub(crate) fn finish(self) -> BpTree {
+    pub fn finish(self) -> BpTree {
         BpTree {
             bp: self.bp.build().unwrap(),
         }
@@ -219,46 +228,46 @@ impl BpTreeBuilder {
 }
 
 impl BpTree {
-    pub(crate) fn index(&self, open: usize) -> usize {
+    pub fn index(&self, open: usize) -> usize {
         self.bp.node_index(open)
     }
 
-    #[expect(unused)]
-    pub(crate) fn is_leaf(&self, open: usize) -> bool {
+    #[cfg_attr(not(fuzzing), expect(unused))]
+    pub fn is_leaf(&self, open: usize) -> bool {
         self.bp.is_leaf(open)
     }
 
-    pub(crate) fn parent(&self, open: usize) -> Option<usize> {
+    pub fn parent(&self, open: usize) -> Option<usize> {
         self.bp.enclose(open)
     }
 
-    pub(crate) fn first_child(&self, open: usize) -> Option<usize> {
+    pub fn first_child(&self, open: usize) -> Option<usize> {
         self.bp.first_child(open)
     }
 
-    pub(crate) fn last_child(&self, open: usize) -> Option<usize> {
+    pub fn last_child(&self, open: usize) -> Option<usize> {
         self.bp.last_child(open)
     }
 
-    pub(crate) fn next_sibling(&self, open: usize) -> Option<usize> {
+    pub fn next_sibling(&self, open: usize) -> Option<usize> {
         self.bp.next_sibling(open)
     }
 
-    pub(crate) fn prev_sibling(&self, open: usize) -> Option<usize> {
+    pub fn prev_sibling(&self, open: usize) -> Option<usize> {
         self.bp.previous_sibling(open)
     }
 
-    pub(crate) fn close(&self, open: usize) -> usize {
+    pub fn close(&self, open: usize) -> usize {
         self.bp.close(open).unwrap()
     }
 
-    #[expect(unused)]
-    pub(crate) fn parent_close(&self, open: usize) -> Option<usize> {
+    #[cfg_attr(not(fuzzing), expect(unused))]
+    pub fn parent_close(&self, open: usize) -> Option<usize> {
         let parent = self.bp.enclose(open)?;
         self.bp.close(parent)
     }
 
-    pub(crate) fn lca(&self, mut left_open: usize, mut right_open: usize) -> usize {
+    pub fn lca(&self, mut left_open: usize, mut right_open: usize) -> usize {
         // TODO: this is poorly optimized, since it executes in log^2 n
         //       ideally we should run rmq-like query here
         //       but for now it is hard to achieve over a third party
