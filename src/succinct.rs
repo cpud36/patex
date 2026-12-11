@@ -16,7 +16,7 @@ pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
     (capacity + block_size - 1) / block_size
 }
 
-pub(crate) struct RankSelect1 {
+pub(crate) struct RankSelect {
     data: BitVec,
     block_rank: BlockRank,
     rank1: usize,
@@ -29,15 +29,15 @@ pub(crate) struct RankSelectBuilder {
     vs: vers_vecs::BitVec,
 }
 
-impl fmt::Debug for RankSelect1 {
+impl fmt::Debug for RankSelect {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&self.data, f)
     }
 }
 
-impl Eq for RankSelect1 {}
+impl Eq for RankSelect {}
 
-impl PartialEq for RankSelect1 {
+impl PartialEq for RankSelect {
     fn eq(&self, other: &Self) -> bool {
         // first compare the rank1 - just for fast check
         self.rank1 == other.rank1 && self.data == other.data
@@ -55,12 +55,9 @@ impl RankSelectBuilder {
 
     pub(crate) fn finish(self) -> RankSelect {
         RankSelect {
-            rs: RankSelect1 {
-                block_rank: BlockRank::from_bits(&self.data),
-                data: self.data,
-                rank1: self.rank1,
-            },
-            vs: vers_vecs::RsVec::from_bit_vec(self.vs),
+            block_rank: BlockRank::from_bits(&self.data),
+            data: self.data,
+            rank1: self.rank1,
         }
     }
 
@@ -79,7 +76,7 @@ impl RankSelectBuilder {
     }
 }
 
-impl RankSelect1 {
+impl RankSelect {
     /// Returns whether there are no bits
     pub(crate) fn is_empty(&self) -> bool {
         self.data.is_empty()
@@ -160,92 +157,6 @@ impl RankSelect1 {
         }
 
         Some(self.select1(rank))
-    }
-}
-
-pub(crate) struct RankSelect {
-    rs: RankSelect1,
-    vs: vers_vecs::RsVec,
-}
-
-impl fmt::Debug for RankSelect {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (idx, (x, y)) in self.rs.data.iter().zip(self.vs.iter()).enumerate() {
-            if idx > 0 && idx.is_multiple_of(8) {
-                write!(f, "_")?;
-            }
-            let c = match (x != 0, y != 0) {
-                (true, true) => '1',
-                (false, false) => '0',
-                (true, false) => 'A',
-                (false, true) => 'B',
-            };
-            write!(f, "{c}")?;
-        }
-        Ok(())
-    }
-}
-
-impl Eq for RankSelect {}
-
-impl PartialEq for RankSelect {
-    fn eq(&self, other: &Self) -> bool {
-        self.rs == other.rs
-    }
-}
-
-macro_rules! check {
-    ($self:ident.rs.$f:ident($($args:expr),* $(,)?), $vs:expr) => {{
-        let vs = $vs;
-        let rs = $self.rs.$f($($args),*);
-        if vs != rs {
-            let args = vec![$(format!("{:?}", $args)),*].join(", ");
-            panic!(
-                "behaviour difference on {}({}): rs={rs:?} vs={vs:?}\n\tbits=[{:?}]\n\tnote: A, B - bit present only in rs/vs",
-                stringify!($f), args, $self
-            );
-        }
-        rs
-    }};
-}
-
-impl RankSelect {
-    /// Returns if the entry at idx is `1`
-    pub(crate) fn is1(&self, index: usize) -> bool {
-        check!(self.rs.is1(index), self.vs.get(index) == Some(1))
-    }
-
-    /// Returns if the entry at idx is `0`
-    pub(crate) fn is0(&self, index: usize) -> bool {
-        check!(self.rs.is0(index), self.vs.get(index) != Some(1))
-    }
-
-    /// Returns the number of 1s in given range
-    ///
-    /// On out of bounds returns the total number of 1s.
-    pub(crate) fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
-        check!(self.rs.rank1(range), self.vs.rank1(range.end))
-    }
-
-    /// Returns insert position of the nth 1-bit.
-    ///
-    /// That is a bit with given rank, or returns the len if the rank is too large.
-    pub(crate) fn select1(&self, rank: usize) -> usize {
-        check!(self.rs.select1(rank), self.vs.select1(rank))
-    }
-
-    pub(crate) fn successor1(&self, idx: usize) -> Option<usize> {
-        check!(
-            self.rs.successor1(idx),
-            self.vs.successor1(idx).map(|it| it as usize)
-        )
-    }
-
-    pub(crate) fn predecessor1(&self, idx: usize) -> Option<usize> {
-        check!(
-            self.rs.predecessor1(idx),
-            self.vs.predecessor1(idx).map(|it| it as usize)
-        )
     }
 }
 
