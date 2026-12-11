@@ -159,7 +159,7 @@ impl std::fmt::Debug for Limb {
 type LimbBase = u64;
 
 impl Limb {
-    pub(crate) const SIZE: usize = mem::size_of::<Self>();
+    pub(crate) const SIZE: usize = mem::size_of::<Self>() * 8;
 
     pub(crate) fn push(&mut self, idx: usize, bit: u8) {
         self.0 |= (bit as LimbBase) << idx;
