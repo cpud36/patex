@@ -78,12 +78,12 @@ impl BitVec {
         self.len += 1;
     }
 
-    pub(crate) fn rank1(&self, pos: std::ops::Range<usize>) -> usize {
-        assert!(pos.start.is_multiple_of(Limb::SIZE));
-        assert!(pos.start <= pos.end);
-        assert!(pos.end <= self.len());
-        let limb_start = pos.start / Limb::SIZE;
-        let limb_end = pos.end / Limb::SIZE;
+    pub(crate) fn rank1(&self, range: std::ops::Range<usize>) -> usize {
+        assert!(range.start.is_multiple_of(Limb::SIZE), "rank1({range:?})");
+        assert!(range.start <= range.end);
+        assert!(range.end <= self.len());
+        let limb_start = range.start / Limb::SIZE;
+        let limb_end = range.end / Limb::SIZE;
 
         let mut rank = 0;
         for limb in &self.limbs[limb_start..limb_end] {
@@ -94,7 +94,7 @@ impl BitVec {
             .get(limb_end)
             .copied()
             .unwrap_or_default()
-            .rank1(pos.end % Limb::SIZE);
+            .rank1(range.end % Limb::SIZE);
 
         rank
     }
