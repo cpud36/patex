@@ -8,6 +8,12 @@ use std::{fmt, mem};
 pub(self) use self::bitvec::BitVec;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
+#[inline]
+pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
+    assert!(block_size.is_power_of_two());
+    (capacity + block_size - 1) / block_size
+}
+
 #[derive(Default)]
 pub(crate) struct RankSelect1 {
     data: BitVec,

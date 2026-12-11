@@ -2,6 +2,8 @@ use std::mem;
 
 use crate::succinct::broadword;
 
+use super::block_cap;
+
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct BitVec {
     limbs: Vec<Limb>,
@@ -40,7 +42,7 @@ impl BitVec {
 
     /// Creates an empty bit vector with the given capacity in bits.
     pub(crate) fn with_capacity(capacity: usize) -> BitVec {
-        let limb_cap = (capacity + Limb::SIZE - 1) / Limb::SIZE;
+        let limb_cap = block_cap(capacity, Limb::SIZE);
         BitVec {
             limbs: Vec::with_capacity(limb_cap),
             len: 0,
