@@ -2,10 +2,12 @@
 
 mod broadword;
 mod bitvec;
+mod block_rank;
 
 use std::{fmt, mem};
 
-pub(self) use self::bitvec::BitVec;
+pub(self) use self::bitvec::{BitVec, Limb};
+use block_rank::BlockRank;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
 #[inline]
@@ -14,15 +16,16 @@ pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
     (capacity + block_size - 1) / block_size
 }
 
-#[derive(Default)]
 pub(crate) struct RankSelect1 {
     data: BitVec,
+    block_rank: BlockRank,
     rank1: usize,
 }
 
 #[derive(Default)]
 pub(crate) struct RankSelectBuilder {
-    rs: RankSelect1,
+    data: BitVec,
+    rank1: usize,
     vs: vers_vecs::BitVec,
 }
 
@@ -44,17 +47,19 @@ impl PartialEq for RankSelect1 {
 impl RankSelectBuilder {
     pub(crate) fn with_capacity(capacity: usize) -> RankSelectBuilder {
         RankSelectBuilder {
-            rs: RankSelect1 {
-                data: BitVec::with_capacity(capacity),
-                rank1: 0,
-            },
+            data: BitVec::with_capacity(capacity),
+            rank1: 0,
             vs: vers_vecs::BitVec::with_capacity(capacity),
         }
     }
 
     pub(crate) fn finish(self) -> RankSelect {
         RankSelect {
-            rs: self.rs,
+            rs: RankSelect1 {
+                block_rank: BlockRank::from_bits(&self.data),
+                data: self.data,
+                rank1: self.rank1,
+            },
             vs: vers_vecs::RsVec::from_bit_vec(self.vs),
         }
     }
@@ -68,8 +73,8 @@ impl RankSelectBuilder {
     }
 
     fn push(&mut self, bit: u8) {
-        self.rs.data.push(bit);
-        self.rs.rank1 += (bit & 1) as usize;
+        self.data.push(bit);
+        self.rank1 += (bit & 1) as usize;
         self.vs.append_bit_u8(bit);
     }
 }
@@ -113,7 +118,12 @@ impl RankSelect1 {
             return self.count1();
         }
 
-        self.data.rank1(0..range.end)
+        let mut range = 0..range.end;
+        let mut rank = 0;
+        rank += self.block_rank.rank1(&mut range);
+        rank += self.data.rank1(range);
+
+        rank
     }
 
     /// Returns insert position of the nth 0-bit.

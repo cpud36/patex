@@ -1,4 +1,4 @@
-use std::mem;
+use std::{mem, slice};
 
 use crate::succinct::broadword;
 
@@ -121,6 +121,15 @@ impl BitVec {
             return index + last.select1(rank);
         }
         self.len
+    }
+
+    /// Splits the bitvec in chunks of the given size in bits.
+    ///
+    /// Size must be a multiple of Limb::SIZE.
+    pub(crate) fn chunks_exact(&self, chunk_size: usize) -> slice::ChunksExact<'_, Limb> {
+        assert!(chunk_size.is_multiple_of(Limb::SIZE));
+        let limb_chunk_size = chunk_size / Limb::SIZE;
+        self.limbs.chunks_exact(limb_chunk_size)
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = u8> {
