@@ -1,4 +1,4 @@
-use std::{mem, slice};
+use std::{fmt, mem, slice, str::FromStr};
 
 use crate::succinct::broadword;
 
@@ -17,8 +17,8 @@ impl Default for BitVec {
     }
 }
 
-impl std::fmt::Debug for BitVec {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for BitVec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "[")?;
         for (idx, b) in self.iter().enumerate() {
             if idx > 0 && idx.is_multiple_of(8) {
@@ -28,6 +28,33 @@ impl std::fmt::Debug for BitVec {
         }
         write!(f, "]")?;
         Ok(())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct BitVecParseError;
+
+impl FromStr for BitVec {
+    type Err = BitVecParseError;
+
+    fn from_str(mut s: &str) -> Result<Self, Self::Err> {
+        if let Some(rest) = s.strip_prefix('[') {
+            s = rest;
+        }
+        if let Some(rest) = s.strip_suffix(']') {
+            s = rest;
+        }
+
+        let mut acc = BitVec::with_capacity(s.len());
+        for ch in s.chars() {
+            match ch {
+                '0' => acc.push(0),
+                '1' => acc.push(1),
+                ' ' | '_' => continue,
+                _ => return Err(BitVecParseError),
+            }
+        }
+        Ok(acc)
     }
 }
 
@@ -159,8 +186,8 @@ impl BitVec {
 #[repr(transparent)]
 pub(crate) struct Limb(LimbBase);
 
-impl std::fmt::Debug for Limb {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for Limb {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for b in self.0.to_le_bytes() {
             write!(f, "{:02X}", b)?;
         }
