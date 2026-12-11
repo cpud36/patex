@@ -1,0 +1,169 @@
+use std::fmt;
+
+use super::succinct::{BitVec, RankSelect};
+
+#[track_caller]
+pub(crate) fn parse_rs(s: &str) -> RankSelect {
+    let rs = RankSelect::from_bits(s.parse().unwrap());
+    let actual = format!("{rs:?}");
+    assert!(clean(&actual) == clean(s), "parsed {s} into {actual}");
+
+    fn clean(s: &str) -> String {
+        s.replace(['_', '[', ']', ' '], "")
+    }
+
+    rs
+}
+
+#[track_caller]
+pub(crate) fn full_check(s: &str) {
+    let rs = parse_rs(s);
+    full_test_rs(&rs);
+}
+
+#[track_caller]
+pub(crate) fn full_test_bits(bits: BitVec) {
+    full_test_rs(&RankSelect::from_bits(bits));
+}
+
+#[track_caller]
+pub(crate) fn full_test_rs(rs: &RankSelect) {
+    let mut total_ones = 0;
+    let mut pred1 = None;
+    // this is incorrect if the first bit is one,
+    // but then we won't read this value
+    let mut succ1 = rs.successor1(0);
+    assert!(rs.rank1(..0) == total_ones);
+    for (idx, bit) in rs.data.iter().enumerate() {
+        assert!(bit <= 1);
+        assert!(rs.rank1(..idx) == total_ones);
+        assert!(rs.predecessor1(idx) == pred1);
+
+        if bit == 1 {
+            pred1 = Some(idx);
+            succ1 = rs.successor1(idx);
+            total_ones += 1;
+        } else {
+            assert!(rs.successor1(idx) == succ1);
+        }
+    }
+    assert!(total_ones == rs.count1());
+    // test for out of bounds
+    assert!(rs.rank1(..rs.len()) == total_ones);
+    assert!(rs.rank1(..rs.len() + 1) == total_ones);
+}
+
+/// Replicates a value in big-endian
+pub(crate) fn replicate(value: u64, nbits: usize, len: usize) -> BitVec {
+    assert!(nbits > 0);
+    let mut iter = (0..).flat_map(|_| {
+        (0..nbits)
+            .rev()
+            .map(|i| (value >> i) & 1)
+            .map(|it| it as u8)
+    });
+    let mut bits = BitVec::with_capacity(len);
+    while bits.len() < len {
+        bits.push(iter.next().unwrap());
+    }
+    assert!(bits.len() == len);
+    bits
+}
+
+pub(crate) struct CheckedRankSelect {
+    rs: RankSelect,
+    vs: vers_vecs::RsVec,
+}
+
+impl fmt::Debug for CheckedRankSelect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (idx, (x, y)) in self.rs.data.iter().zip(self.vs.iter()).enumerate() {
+            if idx > 0 && idx.is_multiple_of(8) {
+                write!(f, "_")?;
+            }
+            let c = match (x != 0, y != 0) {
+                (true, true) => '1',
+                (false, false) => '0',
+                (true, false) => 'A',
+                (false, true) => 'B',
+            };
+            write!(f, "{c}")?;
+        }
+        Ok(())
+    }
+}
+
+impl Eq for CheckedRankSelect {}
+
+impl PartialEq for CheckedRankSelect {
+    fn eq(&self, other: &Self) -> bool {
+        self.rs == other.rs
+    }
+}
+
+macro_rules! check {
+    ($self:ident.rs.$f:ident($($args:expr),* $(,)?), $vs:expr) => {{
+        let vs = $vs;
+        let rs = $self.rs.$f($($args),*);
+        if vs != rs {
+            let args = vec![$(format!("{:?}", $args)),*].join(", ");
+            panic!(
+                "behaviour difference on {}({}): rs={rs:?} vs={vs:?}\n\tbits=[{:?}]\n\tnote: A, B - bit present only in rs/vs",
+                stringify!($f), args, $self
+            );
+        }
+        rs
+    }};
+}
+
+impl CheckedRankSelect {
+    pub(crate) fn parse(s: &str) -> CheckedRankSelect {
+        CheckedRankSelect::new(parse_rs(s))
+    }
+
+    pub(crate) fn new(rs: RankSelect) -> CheckedRankSelect {
+        let bits = vers_vecs::BitVec::from_bool_iter(rs.data.iter().map(|it| it != 0));
+        CheckedRankSelect {
+            rs,
+            vs: vers_vecs::RsVec::from_bit_vec(bits),
+        }
+    }
+
+    /// Returns if the entry at idx is `1`
+    pub(crate) fn is1(&self, index: usize) -> bool {
+        check!(self.rs.is1(index), self.vs.get(index) == Some(1))
+    }
+
+    /// Returns if the entry at idx is `0`
+    pub(crate) fn is0(&self, index: usize) -> bool {
+        check!(self.rs.is0(index), self.vs.get(index) != Some(1))
+    }
+
+    /// Returns the number of 1s in given range
+    ///
+    /// On out of bounds returns the total number of 1s.
+    pub(crate) fn rank1(&self, range: std::ops::RangeTo<usize>) -> usize {
+        check!(self.rs.rank1(range), self.vs.rank1(range.end))
+    }
+
+    /// Returns insert position of the nth 1-bit.
+    ///
+    /// That is a bit with given rank, or returns the len if the rank is too large.
+    pub(crate) fn select1(&self, rank: usize) -> usize {
+        check!(self.rs.select1(rank), self.vs.select1(rank))
+    }
+
+    pub(crate) fn successor1(&self, idx: usize) -> Option<usize> {
+        check!(
+            self.rs.successor1(idx),
+            self.vs.successor1(idx).map(|it| it as usize)
+        )
+    }
+
+    pub(crate) fn predecessor1(&self, idx: usize) -> Option<usize> {
+        check!(
+            self.rs.predecessor1(idx),
+            self.vs.predecessor1(idx).map(|it| it as usize)
+        )
+    }
+}

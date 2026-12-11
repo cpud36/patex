@@ -4,6 +4,14 @@ mod broadword;
 mod bitvec;
 mod block_rank;
 
+#[cfg(test)]
+mod tests {
+    pub(self) use super as succinct;
+
+    mod support;
+    mod rank_select;
+}
+
 use std::{fmt, mem};
 
 pub(self) use self::bitvec::{BitVec, Limb};
@@ -77,6 +85,17 @@ impl RankSelectBuilder {
 }
 
 impl RankSelect {
+    #[allow(unused)]
+    pub(crate) fn from_bits(data: BitVec) -> RankSelect {
+        let rank1 = data.rank1(0..data.len());
+        let block_rank = BlockRank::from_bits(&data);
+        RankSelect {
+            block_rank,
+            data,
+            rank1,
+        }
+    }
+
     /// Returns whether there are no bits
     pub(crate) fn is_empty(&self) -> bool {
         self.data.is_empty()
