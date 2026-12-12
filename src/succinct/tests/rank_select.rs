@@ -1,4 +1,7 @@
-use super::support::{CheckedRankSelect, full_check, full_test_bits, replicate};
+use super::{
+    succinct::RankSelect,
+    support::{CheckedRankSelect, full_check, full_test_bits, full_test_rs, replicate},
+};
 
 #[test]
 fn simple_usage() {
@@ -81,4 +84,14 @@ fn super_size_minus1() {
     full_test_bits(replicate(0b0, 1, 8191));
     full_test_bits(replicate(0b1, 1, 8191));
     full_test_bits(replicate(0b10, 2, 8191));
+}
+
+#[test]
+fn arbitrary() {
+    arbtest::arbtest(|u| {
+        let data = u.arbitrary()?;
+        let rs = RankSelect::from_bits(data);
+        full_test_rs(&rs);
+        Ok(())
+    });
 }

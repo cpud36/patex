@@ -5,20 +5,12 @@ use libfuzzer_sys::fuzz_target;
 use patex::succinct_fuzz::{self as succinct, support};
 
 fuzz_target!(|data: &[u8]| {
-    // fuzzed code goes here
-    let mut rng = Unstructured::new(data);
-    let _ = check(&mut rng);
+    let _ = check(&mut Unstructured::new(data));
 });
 
-fn check(rng: &mut Unstructured) -> arbitrary::Result<()> {
-    let len = rng.int_in_range(0..=32768)?;
-    let mut bits = succinct::BitVec::with_capacity(len);
-    for _ in 0..len {
-        let bit = rng.int_in_range(0..=1)?;
-        bits.push(bit);
-    }
-
-    let rs = succinct::RankSelect::from_bits(bits);
+fn check(u: &mut Unstructured) -> arbitrary::Result<()> {
+    let data = u.arbitrary()?;
+    let rs = succinct::RankSelect::from_bits(data);
     support::full_test_rs(&rs);
     Ok(())
 }
