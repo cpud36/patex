@@ -32,27 +32,32 @@ pub fn full_test_bits(bits: BitVec) {
 pub fn full_test_rs(rs: &RankSelect) {
     let mut total_ones = 0;
     let mut pred1 = None;
-    // this is incorrect if the first bit is one,
-    // but then we won't read this value
-    let mut succ1 = rs.successor1(0);
+    // successor1 ignores first bit, so we have to manually specify it
+    let mut succ1 = rs.is1(0).then_some(0).or(rs.successor1(0));
     assert!(rs.rank1(..0) == total_ones);
+    assert!(rs.select1(total_ones) == succ1.unwrap_or(rs.len()));
     for (idx, bit) in rs.data.iter().enumerate() {
         assert!(bit <= 1);
         assert!(rs.rank1(..idx) == total_ones);
         assert!(rs.predecessor1(idx) == pred1);
 
         if bit == 1 {
+            assert!(succ1 == Some(idx));
             pred1 = Some(idx);
             succ1 = rs.successor1(idx);
             total_ones += 1;
+            assert!(rs.select1(total_ones) == succ1.unwrap_or(rs.len()));
         } else {
             assert!(rs.successor1(idx) == succ1);
         }
     }
+    assert!(succ1.is_none());
     assert!(total_ones == rs.count1());
     // test for out of bounds
     assert!(rs.rank1(..rs.len()) == total_ones);
     assert!(rs.rank1(..rs.len() + 1) == total_ones);
+    assert!(rs.select1(total_ones) == rs.len());
+    assert!(rs.select1(total_ones + 1) == rs.len());
 }
 
 /// Replicates a value in big-endian
