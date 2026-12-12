@@ -2,7 +2,7 @@ use std::{fmt, mem, slice, str::FromStr};
 
 use crate::succinct::broadword;
 
-use super::block_cap;
+use super::{block_cap, testcase};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BitVec {
@@ -140,6 +140,14 @@ impl BitVec {
         let limb_start = range.start / Limb::SIZE;
         let limb_end = range.end / Limb::SIZE;
 
+        testcase!(limb_start == limb_end);
+        testcase!(limb_start + 1 == limb_end);
+        testcase!(limb_start + 2 == limb_end);
+        testcase!(limb_start + 3 == limb_end);
+        testcase!(limb_start == 0);
+        testcase!(limb_end + 1 == self.len());
+        testcase!(range.end.is_multiple_of(Limb::SIZE));
+
         let mut rank = 0;
         for limb in &self.limbs[limb_start..limb_end] {
             rank += limb.count1();
@@ -248,12 +256,16 @@ impl Limb {
     }
 
     pub fn rank1(&self, bit: usize) -> usize {
+        testcase!(bit == 0);
+        testcase!(bit == Limb::SIZE - 1);
         let mask = (1 << bit) - 1;
         (self.0 & mask).count_ones() as usize
     }
 
     pub fn select1(&self, rank: usize) -> usize {
         debug_assert!(rank < self.count1());
+        testcase!(rank == 0);
+        testcase!(rank == self.count1() - 1);
         broadword::select1(self.0, rank)
     }
 }

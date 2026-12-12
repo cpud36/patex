@@ -1,5 +1,7 @@
 use std::ops;
 
+use crate::succinct::testcase;
+
 use super::{BitVec, Limb, block_cap};
 
 const LIMBS_PER_BLOCK: usize = 8;
@@ -43,11 +45,20 @@ impl BlockRank {
         assert!(range.start == 0);
 
         let sb = range.end / SUPER_BLOCK_SIZE;
+        testcase!(sb == 0);
         let block = range.end / BLOCK_SIZE % BLOCKS_PER_SUPER;
+        testcase!(block == BLOCKS_PER_SUPER - 1);
+        testcase!(range.end.is_multiple_of(SUPER_BLOCK_SIZE));
+        testcase!(
+            range.end.is_multiple_of(BLOCK_SIZE) && !range.end.is_multiple_of(SUPER_BLOCK_SIZE)
+        );
+        testcase!(range.end / BLOCK_SIZE == range.start / BLOCK_SIZE);
         range.start = range.end & !(BLOCK_SIZE - 1);
 
         let sb = &self.super_blocks[sb];
+        testcase!(sb.preceding_ones == 0);
         let block = sb.blocks[block];
+        testcase!(block == 0);
         sb.preceding_ones + block as usize
     }
 }
@@ -56,6 +67,7 @@ fn compute_super_block(chunk: &[Limb], preceding_ones: &mut usize) -> SuperBlock
     let mut sum = 0;
     let block_sums = prefix_sum_blocks(chunk, &mut sum);
     let mut blocks = [0; BLOCKS_PER_SUPER];
+    testcase!(block_sums.len() < blocks.len());
     for (slot, ones) in blocks.iter_mut().zip(block_sums) {
         *slot = ones as u16;
     }
@@ -67,7 +79,10 @@ fn compute_super_block(chunk: &[Limb], preceding_ones: &mut usize) -> SuperBlock
     }
 }
 
-fn prefix_sum_blocks(chunk: &[Limb], running_sum: &mut usize) -> impl Iterator<Item = usize> {
+fn prefix_sum_blocks(
+    chunk: &[Limb],
+    running_sum: &mut usize,
+) -> impl ExactSizeIterator<Item = usize> {
     chunk
         .chunks(LIMBS_PER_BLOCK)
         .map(|block| count_ones_in_block(block))

@@ -6,6 +6,8 @@
 #![cfg_attr(fuzzing, allow(unused))]
 
 mod broadword;
+mod util;
+
 mod bitvec;
 mod block_rank;
 
@@ -24,6 +26,7 @@ mod tests {
 use std::{fmt, mem};
 
 pub use self::bitvec::{BitVec, Limb};
+pub(self) use self::util::testcase;
 use block_rank::BlockRank;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
