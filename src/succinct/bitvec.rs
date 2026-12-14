@@ -188,14 +188,14 @@ impl BitVec {
     /// Splits the bitvec in chunks of the given size in bits.
     ///
     /// Size must be a multiple of Limb::SIZE.
-    pub fn chunks_exact(&self, chunk_size: usize) -> slice::ChunksExact<'_, Limb> {
+    pub(crate) fn chunks_exact(&self, chunk_size: usize) -> slice::ChunksExact<'_, Limb> {
         assert!(chunk_size.is_multiple_of(Limb::SIZE));
         let limb_chunk_size = chunk_size / Limb::SIZE;
         self.limbs.chunks_exact(limb_chunk_size)
     }
 
     /// Iterates over limbs in this bitvec
-    pub fn limbs_indices(&self) -> impl Iterator<Item = (usize, Limb)> {
+    pub(crate) fn limbs_indices(&self) -> impl Iterator<Item = (usize, Limb)> {
         self.limbs
             .iter()
             .copied()
@@ -203,7 +203,7 @@ impl BitVec {
             .map(|(idx, limb)| (idx * Limb::SIZE, limb))
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = u8> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = u8> {
         let mut limbs = self.limbs.iter();
         let mut next_limb = move || limbs.next().map_or(0, |it| it.0);
         let mut idx = 0;
@@ -228,7 +228,7 @@ impl BitVec {
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
-pub struct Limb(LimbBase);
+pub(crate) struct Limb(LimbBase);
 
 impl fmt::Debug for Limb {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -241,9 +241,9 @@ impl fmt::Debug for Limb {
 type LimbBase = u64;
 
 impl Limb {
-    pub const SIZE: usize = mem::size_of::<Self>() * 8;
+    pub(crate) const SIZE: usize = mem::size_of::<Self>() * 8;
 
-    pub fn push(&mut self, idx: usize, bit: u8) {
+    pub(crate) fn push(&mut self, idx: usize, bit: u8) {
         self.0 |= (bit as LimbBase) << idx;
     }
 
@@ -252,27 +252,27 @@ impl Limb {
     /// Caveats:
     /// 1. Expects the caller to track the number of bits pushed.
     /// 2. Bits outside of [`Self::SIZE`] are silently dropped.
-    pub fn push_bits(&mut self, idx: usize, word: u64) {
+    pub(crate) fn push_bits(&mut self, idx: usize, word: u64) {
         self.0 |= (word as LimbBase) << idx;
     }
 
-    pub fn get(&self, bit: usize) -> u8 {
+    pub(crate) fn get(&self, bit: usize) -> u8 {
         let is_set = self.0 & (1 << bit) != 0;
         is_set as u8
     }
 
-    pub fn count1(&self) -> usize {
+    pub(crate) fn count1(&self) -> usize {
         self.0.count_ones() as usize
     }
 
-    pub fn rank1(&self, bit: usize) -> usize {
+    pub(crate) fn rank1(&self, bit: usize) -> usize {
         testcase!(bit == 0);
         testcase!(bit == Limb::SIZE - 1);
         let mask = (1 << bit) - 1;
         (self.0 & mask).count_ones() as usize
     }
 
-    pub fn select1(&self, rank: usize) -> usize {
+    pub(crate) fn select1(&self, rank: usize) -> usize {
         debug_assert!(rank < self.count1());
         testcase!(rank == 0);
         testcase!(rank == self.count1() - 1);

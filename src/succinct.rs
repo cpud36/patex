@@ -26,8 +26,8 @@ mod tests {
 
 use std::{fmt, mem};
 
-pub use self::bitvec::{BitVec, Limb};
-pub(self) use self::util::testcase;
+pub use self::bitvec::BitVec;
+pub(self) use self::{bitvec::Limb, util::testcase};
 use block_rank::BlockRank;
 use block_select::BlockSelect;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
