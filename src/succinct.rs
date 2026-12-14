@@ -10,6 +10,7 @@ mod util;
 
 mod bitvec;
 mod block_rank;
+mod block_select;
 
 #[cfg(fuzzing)]
 pub use tests::support;
@@ -28,6 +29,7 @@ use std::{fmt, mem};
 pub use self::bitvec::{BitVec, Limb};
 pub(self) use self::util::testcase;
 use block_rank::BlockRank;
+use block_select::BlockSelect;
 use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
 #[inline]
@@ -39,6 +41,7 @@ pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
 pub struct RankSelect {
     data: BitVec,
     block_rank: BlockRank,
+    block_select: BlockSelect,
     rank1: usize,
 }
 
@@ -74,11 +77,7 @@ impl RankSelectBuilder {
     }
 
     pub fn finish(self) -> RankSelect {
-        RankSelect {
-            block_rank: BlockRank::from_bits(&self.data),
-            data: self.data,
-            rank1: self.rank1,
-        }
+        RankSelect::new(self.data, Some(self.rank1))
     }
 
     pub fn push1(&mut self) {
@@ -99,10 +98,16 @@ impl RankSelectBuilder {
 impl RankSelect {
     #[allow(unused)]
     pub fn from_bits(data: BitVec) -> RankSelect {
-        let rank1 = data.rank1(0..data.len());
+        Self::new(data, None)
+    }
+
+    fn new(data: BitVec, rank1: Option<usize>) -> RankSelect {
+        let rank1 = rank1.unwrap_or_else(|| data.rank1(0..data.len()));
         let block_rank = BlockRank::from_bits(&data);
+        let block_select = BlockSelect::from_bits(&data, rank1, block_rank::SUPER_BLOCK_SIZE);
         RankSelect {
             block_rank,
+            block_select,
             data,
             rank1,
         }
@@ -157,12 +162,17 @@ impl RankSelect {
     /// Returns insert position of the nth 0-bit.
     ///
     /// That is a bit with given rank, or returns the len if the rank is too large.
-    pub fn select1(&self, rank: usize) -> usize {
+    pub fn select1(&self, mut rank: usize) -> usize {
         if rank >= self.rank1 {
+            testcase!(self.rank1 == 0);
             return self.len();
         }
+        testcase!(rank == 0);
+        testcase!(rank + 1 == self.rank1);
 
-        self.data.select1(0, rank)
+        let sb_range = self.block_select.select1_block_range(rank);
+        let index = self.block_rank.select1(sb_range, &mut rank);
+        self.data.select1(index, rank)
     }
 
     pub fn successor1(&self, idx: usize) -> Option<usize> {

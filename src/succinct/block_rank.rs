@@ -7,7 +7,7 @@ use super::{BitVec, Limb, block_cap};
 const LIMBS_PER_BLOCK: usize = 8;
 const BLOCKS_PER_SUPER: usize = 16;
 const BLOCK_SIZE: usize = Limb::SIZE * LIMBS_PER_BLOCK;
-const SUPER_BLOCK_SIZE: usize = BLOCK_SIZE * BLOCKS_PER_SUPER;
+pub(crate) const SUPER_BLOCK_SIZE: usize = BLOCK_SIZE * BLOCKS_PER_SUPER;
 
 #[derive(Clone)]
 pub(crate) struct BlockRank {
@@ -61,15 +61,80 @@ impl BlockRank {
         testcase!(block == 0);
         sb.preceding_ones + block as usize
     }
+
+    pub(crate) fn select1(&self, sb_range: ops::Range<usize>, rank: &mut usize) -> usize {
+        let sb = self.select1_superblock(sb_range.clone(), rank);
+        testcase!(*rank == 0);
+        let block = self.select1_block(sb, rank);
+        debug_assert!(*rank <= BLOCK_SIZE);
+        sb * SUPER_BLOCK_SIZE + block * BLOCK_SIZE
+    }
+
+    fn select1_superblock(&self, sb_range: ops::Range<usize>, rank: &mut usize) -> usize {
+        let mut cur = sb_range.start;
+        let mut step = sb_range.end - sb_range.start;
+        if step == 0 {
+            *rank -= self.super_blocks[cur].preceding_ones;
+            return cur;
+        }
+
+        // binary search for coarse location
+        while step > 8 {
+            step /= 2;
+            let mid = cur + step;
+            if self.super_blocks[mid].preceding_ones <= *rank {
+                cur = mid;
+            }
+        }
+        testcase!(cur == sb_range.start);
+
+        for (idx, sb) in self.super_blocks.iter().enumerate().skip(cur) {
+            if sb.preceding_ones <= *rank {
+                cur = idx;
+            } else {
+                break;
+            }
+        }
+        assert!(cur <= sb_range.end);
+        testcase!(cur == sb_range.end);
+        *rank -= self.super_blocks[cur].preceding_ones;
+
+        cur
+    }
+
+    fn select1_block(&self, sb: usize, rank: &mut usize) -> usize {
+        let sb = &self.super_blocks[sb];
+        let mut found = (0, 0);
+        for (idx, &block_rank) in sb.blocks.iter().enumerate() {
+            let block_rank = block_rank as usize;
+            if block_rank <= *rank {
+                testcase!(block_rank == *rank);
+                if found.1 != block_rank {
+                    found = (idx, block_rank);
+                }
+            } else {
+                break;
+            }
+        }
+        let (block_idx, block_rank) = found;
+        *rank -= block_rank;
+        testcase!(block_idx == 0);
+        testcase!(block_idx == BLOCKS_PER_SUPER - 1);
+        block_idx
+    }
 }
 
 fn compute_super_block(chunk: &[Limb], preceding_ones: &mut usize) -> SuperBlock {
     let mut sum = 0;
     let block_sums = prefix_sum_blocks(chunk, &mut sum);
     let mut blocks = [0; BLOCKS_PER_SUPER];
-    testcase!(block_sums.len() < blocks.len());
+    let filled = block_sums.len();
+    testcase!(filled < blocks.len());
     for (slot, ones) in blocks.iter_mut().zip(block_sums) {
         *slot = ones as u16;
+    }
+    for slot in blocks[filled..].iter_mut() {
+        *slot = sum as u16;
     }
     let ones = *preceding_ones;
     *preceding_ones += sum;

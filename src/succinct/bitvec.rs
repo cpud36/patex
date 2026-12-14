@@ -176,6 +176,7 @@ impl BitVec {
                 return index + limb.select1(rank);
             }
         }
+        testcase!(base_limb == last_limb);
         if let Some(last) = self.limbs.get(last_limb)
             && rank < last.count1()
         {
@@ -191,6 +192,15 @@ impl BitVec {
         assert!(chunk_size.is_multiple_of(Limb::SIZE));
         let limb_chunk_size = chunk_size / Limb::SIZE;
         self.limbs.chunks_exact(limb_chunk_size)
+    }
+
+    /// Iterates over limbs in this bitvec
+    pub fn limbs_indices(&self) -> impl Iterator<Item = (usize, Limb)> {
+        self.limbs
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(idx, limb)| (idx * Limb::SIZE, limb))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = u8> {
