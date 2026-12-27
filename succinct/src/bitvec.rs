@@ -1,10 +1,10 @@
 use std::{
     fmt, mem,
-    ops::{Bound, ControlFlow, Range, RangeBounds},
+    ops::{ControlFlow, Range, RangeBounds},
     str::FromStr,
 };
 
-use crate::{align_down, broadword, div_ceil};
+use crate::{align_down, broadword, div_ceil, normalize_range};
 
 use super::{block_cap, testcase};
 
@@ -120,22 +120,12 @@ impl<'a> AlignedBitSlice<'a> {
     }
 
     fn aligned_slice(self, range: impl RangeBounds<usize>) -> AlignedBitSlice<'a> {
-        let start = match range.start_bound() {
-            Bound::Included(it) => *it,
-            Bound::Excluded(it) => *it + 1,
-            Bound::Unbounded => 0,
-        };
-        let end = match range.end_bound() {
-            Bound::Included(it) => *it + 1,
-            Bound::Excluded(it) => *it,
-            Bound::Unbounded => self.len(),
-        };
-        assert!(start <= end && end <= self.len());
-        assert!(start.is_multiple_of(Limb::SIZE));
+        let range = normalize_range(range, 0..self.len());
+        assert!(range.start.is_multiple_of(Limb::SIZE));
 
         AlignedBitSlice {
-            limbs: &self.limbs[start / Limb::SIZE..div_ceil(end, Limb::SIZE)],
-            len: end - start,
+            limbs: &self.limbs[range.start / Limb::SIZE..div_ceil(range.end, Limb::SIZE)],
+            len: range.end - range.start,
         }
     }
 
@@ -287,22 +277,11 @@ impl<'a> BitSlice<'a> {
     }
 
     pub fn slice(mut self, range: impl RangeBounds<usize>) -> BitSlice<'a> {
-        let start = match range.start_bound() {
-            Bound::Included(it) => *it,
-            Bound::Excluded(it) => *it + 1,
-            Bound::Unbounded => 0,
-        };
-        let end = match range.end_bound() {
-            Bound::Included(it) => *it + 1,
-            Bound::Excluded(it) => *it,
-            Bound::Unbounded => self.len,
-        };
-        assert!(start <= end && end <= self.len);
+        let range = normalize_range(range, 0..self.len());
+        self.len = range.end;
+        self.limbs = &self.limbs[..div_ceil(range.end, Limb::SIZE)];
 
-        self.len = end;
-        self.limbs = &self.limbs[..div_ceil(end, Limb::SIZE)];
-
-        self.skip += start;
+        self.skip += range.start;
         let drop_limbs = self.skip / Limb::SIZE;
         let drop_bits = align_down(self.skip, Limb::SIZE);
         self.skip -= drop_bits;

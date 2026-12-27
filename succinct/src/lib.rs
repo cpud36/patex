@@ -44,6 +44,25 @@ pub(self) fn align_down(index: usize, block_size: usize) -> usize {
     index & !(block_size - 1)
 }
 
+pub(self) fn normalize_range(
+    range: impl std::ops::RangeBounds<usize>,
+    allowed: std::ops::Range<usize>,
+) -> std::ops::Range<usize> {
+    use std::ops::Bound;
+    let start = match range.start_bound() {
+        Bound::Included(it) => *it,
+        Bound::Excluded(it) => *it + 1,
+        Bound::Unbounded => allowed.start,
+    };
+    let end = match range.end_bound() {
+        Bound::Included(it) => *it + 1,
+        Bound::Excluded(it) => *it,
+        Bound::Unbounded => allowed.end,
+    };
+    assert!(allowed.start <= start && start <= end && end <= allowed.end);
+    start..end
+}
+
 pub struct RankSelect {
     data: BitVec,
     block_rank: BlockRank,
