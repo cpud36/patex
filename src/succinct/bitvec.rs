@@ -1,4 +1,4 @@
-use std::{fmt, mem, slice, str::FromStr};
+use std::{fmt, mem, ops::Range, slice, str::FromStr};
 
 use crate::succinct::broadword;
 
@@ -97,6 +97,10 @@ impl BitVec {
         self.get(index) == Some(1)
     }
 
+    pub fn is0(&self, index: usize) -> bool {
+        self.get(index) == Some(0)
+    }
+
     /// Pushes a single bit to the vec.
     ///
     /// Bit must be 0 or 1.
@@ -133,7 +137,7 @@ impl BitVec {
         self.len += nbits;
     }
 
-    pub fn rank1(&self, range: std::ops::Range<usize>) -> usize {
+    pub fn rank1(&self, range: Range<usize>) -> usize {
         assert!(range.start.is_multiple_of(Limb::SIZE), "rank1({range:?})");
         assert!(range.start <= range.end);
         assert!(range.end <= self.len());
