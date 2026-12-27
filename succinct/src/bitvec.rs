@@ -1,8 +1,274 @@
-use std::{fmt, mem, ops::Range, slice, str::FromStr};
+use std::{
+    fmt, mem,
+    ops::{Bound, Range, RangeBounds},
+    str::FromStr,
+};
 
-use crate::broadword;
+use crate::{align_down, broadword, div_ceil};
 
 use super::{block_cap, testcase};
+
+#[derive(Clone, Copy)]
+pub struct BitSlice<'a> {
+    skip: usize,
+    limbs: &'a [Limb],
+    len: usize,
+}
+
+#[derive(Clone, Copy)]
+pub struct AlignedBitSlice<'a> {
+    limbs: &'a [Limb],
+    len: usize,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ExactBitSlice<'a> {
+    limbs: &'a [Limb],
+}
+
+impl<'a> From<AlignedBitSlice<'a>> for BitSlice<'a> {
+    fn from(value: AlignedBitSlice<'a>) -> Self {
+        BitSlice {
+            skip: 0,
+            limbs: value.limbs,
+            len: value.len,
+        }
+    }
+}
+
+impl<'a> From<ExactBitSlice<'a>> for AlignedBitSlice<'a> {
+    fn from(value: ExactBitSlice<'a>) -> Self {
+        AlignedBitSlice {
+            limbs: value.limbs,
+            len: value.len(),
+        }
+    }
+}
+
+impl<'a> From<ExactBitSlice<'a>> for BitSlice<'a> {
+    fn from(value: ExactBitSlice<'a>) -> Self {
+        AlignedBitSlice::from(value).into()
+    }
+}
+
+impl fmt::Debug for AlignedBitSlice<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&BitSlice::from(*self), f)
+    }
+}
+
+impl fmt::Debug for ExactBitSlice<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&BitSlice::from(*self), f)
+    }
+}
+
+impl fmt::Debug for BitSlice<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "[")?;
+        for (idx, b) in self.iter().enumerate() {
+            if idx > 0 && idx.is_multiple_of(8) {
+                write!(f, "_")?;
+            }
+            write!(f, "{b}")?;
+        }
+        write!(f, "]")?;
+        Ok(())
+    }
+}
+
+impl<'a> AlignedBitSlice<'a> {
+    fn new(limbs: &'a [Limb], len: usize) -> Self {
+        assert!(len <= limbs.len() * Limb::SIZE);
+        AlignedBitSlice { limbs, len }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Returns length in bits
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn get(&self, index: usize) -> Option<u8> {
+        if index >= self.len() {
+            return None;
+        }
+        let limb = index / Limb::SIZE;
+        Some(self.limbs[limb].get(index % Limb::SIZE))
+    }
+
+    pub fn is1(&self, index: usize) -> bool {
+        self.get(index) == Some(1)
+    }
+
+    pub fn is0(&self, index: usize) -> bool {
+        self.get(index) == Some(0)
+    }
+
+    pub fn slice(self, range: impl RangeBounds<usize>) -> BitSlice<'a> {
+        BitSlice::from(self).slice(range)
+    }
+
+    pub(crate) fn count1(&self) -> usize {
+        self.limbs.iter().map(|it| it.count1()).sum()
+    }
+
+    pub(crate) fn rank1(&self, range: Range<usize>) -> usize {
+        assert!(range.start.is_multiple_of(Limb::SIZE), "rank1({range:?})");
+        assert!(range.start <= range.end);
+        assert!(range.end <= self.len());
+        let limb_start = range.start / Limb::SIZE;
+        let limb_end = range.end / Limb::SIZE;
+
+        testcase!(limb_start == limb_end);
+        testcase!(limb_start + 1 == limb_end);
+        testcase!(limb_start + 2 == limb_end);
+        testcase!(limb_start + 3 == limb_end);
+        testcase!(limb_start == 0);
+        testcase!(limb_end + 1 == self.len());
+        testcase!(range.end.is_multiple_of(Limb::SIZE));
+
+        let mut rank = 0;
+        for limb in &self.limbs[limb_start..limb_end] {
+            rank += limb.count1();
+        }
+        rank += self
+            .limbs
+            .get(limb_end)
+            .copied()
+            .unwrap_or_default()
+            .rank1(range.end % Limb::SIZE);
+
+        rank
+    }
+
+    pub fn select1(&self, base_index: usize, mut rank: usize) -> usize {
+        assert!(base_index.is_multiple_of(Limb::SIZE));
+        let base_limb = base_index / Limb::SIZE;
+
+        let mut index = base_index;
+        let last_limb = self.len.saturating_sub(1) / Limb::SIZE;
+        for limb in self.limbs[base_limb..last_limb].iter() {
+            if limb.count1() <= rank {
+                rank -= limb.count1();
+                index += Limb::SIZE;
+            } else {
+                return index + limb.select1(rank);
+            }
+        }
+        testcase!(base_limb == last_limb);
+        if let Some(last) = self.limbs.get(last_limb)
+            && rank < last.count1()
+        {
+            return index + last.select1(rank);
+        }
+        self.len
+    }
+
+    /// Splits the bitvec in chunks of the given size in bits.
+    ///
+    /// Size must be a multiple of Limb::SIZE.
+    pub(crate) fn chunks_exact(&self, chunk_size: usize) -> std::slice::ChunksExact<'a, Limb> {
+        assert!(chunk_size.is_multiple_of(Limb::SIZE));
+        self.limbs.chunks_exact(chunk_size / Limb::SIZE)
+    }
+
+    /// Iterates over limbs in this bitvec
+    pub(crate) fn limbs_indices(&self) -> impl Iterator<Item = (usize, Limb)> + 'a + use<'a> {
+        self.limbs
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(idx, limb)| (idx * Limb::SIZE, limb))
+    }
+
+    pub fn iter(&self) -> BitIter<'a> {
+        BitIter::new(&self.limbs, 0..self.len)
+    }
+}
+
+impl<'a> ExactBitSlice<'a> {
+    #[expect(unused)]
+    fn new(limbs: &'a [Limb]) -> Self {
+        ExactBitSlice { limbs }
+    }
+
+    #[expect(unused)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.limbs.is_empty()
+    }
+
+    /// Returns length in bits
+    pub(crate) fn len(&self) -> usize {
+        self.limbs.len() * Limb::SIZE
+    }
+}
+
+impl<'a> BitSlice<'a> {
+    #[expect(unused)]
+    fn new(limbs: &'a [Limb], len: usize) -> Self {
+        AlignedBitSlice::new(limbs, len).into()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Returns length in bits
+    pub fn len(&self) -> usize {
+        self.len - self.skip
+    }
+
+    pub fn get(&self, mut index: usize) -> Option<u8> {
+        if index >= self.len() {
+            return None;
+        }
+        index += self.skip;
+        let limb = index / Limb::SIZE;
+        Some(self.limbs[limb].get(index % Limb::SIZE))
+    }
+
+    pub fn is1(&self, index: usize) -> bool {
+        self.get(index) == Some(1)
+    }
+
+    pub fn is0(&self, index: usize) -> bool {
+        self.get(index) == Some(0)
+    }
+
+    pub fn slice(mut self, range: impl RangeBounds<usize>) -> BitSlice<'a> {
+        let start = match range.start_bound() {
+            Bound::Included(it) => *it,
+            Bound::Excluded(it) => *it + 1,
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(it) => *it + 1,
+            Bound::Excluded(it) => *it,
+            Bound::Unbounded => self.len,
+        };
+        assert!(start <= end && end <= self.len);
+
+        self.len = end;
+        self.limbs = &self.limbs[..div_ceil(end, Limb::SIZE)];
+
+        self.skip += start;
+        let drop_limbs = self.skip / Limb::SIZE;
+        let drop_bits = align_down(self.skip, Limb::SIZE);
+        self.skip -= drop_bits;
+        self.limbs = &self.limbs[drop_limbs..];
+        self.len -= drop_bits;
+
+        self
+    }
+
+    pub fn iter(&self) -> BitIter<'a> {
+        BitIter::new(&self.limbs, self.skip..self.len)
+    }
+}
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BitVec {
@@ -76,29 +342,33 @@ impl BitVec {
         }
     }
 
+    pub fn as_slice(&self) -> AlignedBitSlice<'_> {
+        AlignedBitSlice::new(&self.limbs, self.len)
+    }
+
+    pub fn slice(&self, range: impl RangeBounds<usize>) -> BitSlice<'_> {
+        self.as_slice().slice(range)
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.len == 0
+        self.as_slice().is_empty()
     }
 
     /// Returns length in bits
     pub fn len(&self) -> usize {
-        self.len
+        self.as_slice().len()
     }
 
     pub fn get(&self, index: usize) -> Option<u8> {
-        if index >= self.len() {
-            return None;
-        }
-        let limb = index / Limb::SIZE;
-        Some(self.limbs[limb].get(index % Limb::SIZE))
+        self.as_slice().get(index)
     }
 
     pub fn is1(&self, index: usize) -> bool {
-        self.get(index) == Some(1)
+        self.as_slice().is1(index)
     }
 
     pub fn is0(&self, index: usize) -> bool {
-        self.get(index) == Some(0)
+        self.as_slice().is0(index)
     }
 
     /// Pushes a single bit to the vec.
@@ -137,140 +407,20 @@ impl BitVec {
         self.len += nbits;
     }
 
-    pub fn rank1(&self, range: Range<usize>) -> usize {
-        assert!(range.start.is_multiple_of(Limb::SIZE), "rank1({range:?})");
-        assert!(range.start <= range.end);
-        assert!(range.end <= self.len());
-        let limb_start = range.start / Limb::SIZE;
-        let limb_end = range.end / Limb::SIZE;
-
-        testcase!(limb_start == limb_end);
-        testcase!(limb_start + 1 == limb_end);
-        testcase!(limb_start + 2 == limb_end);
-        testcase!(limb_start + 3 == limb_end);
-        testcase!(limb_start == 0);
-        testcase!(limb_end + 1 == self.len());
-        testcase!(range.end.is_multiple_of(Limb::SIZE));
-
-        let mut rank = 0;
-        for limb in &self.limbs[limb_start..limb_end] {
-            rank += limb.count1();
-        }
-        rank += self
-            .limbs
-            .get(limb_end)
-            .copied()
-            .unwrap_or_default()
-            .rank1(range.end % Limb::SIZE);
-
-        rank
-    }
-
-    pub fn select1(&self, base_index: usize, mut rank: usize) -> usize {
-        assert!(base_index.is_multiple_of(Limb::SIZE));
-        let base_limb = base_index / Limb::SIZE;
-
-        let mut index = base_index;
-        let last_limb = self.len.saturating_sub(1) / Limb::SIZE;
-        for limb in self.limbs[base_limb..last_limb].iter() {
-            if limb.count1() <= rank {
-                rank -= limb.count1();
-                index += Limb::SIZE;
-            } else {
-                return index + limb.select1(rank);
-            }
-        }
-        testcase!(base_limb == last_limb);
-        if let Some(last) = self.limbs.get(last_limb)
-            && rank < last.count1()
-        {
-            return index + last.select1(rank);
-        }
-        self.len
-    }
-
-    /// Splits the bitvec in chunks of the given size in bits.
-    ///
-    /// Size must be a multiple of Limb::SIZE.
-    pub(crate) fn chunks_exact(&self, chunk_size: usize) -> slice::ChunksExact<'_, Limb> {
-        assert!(chunk_size.is_multiple_of(Limb::SIZE));
-        let limb_chunk_size = chunk_size / Limb::SIZE;
-        self.limbs.chunks_exact(limb_chunk_size)
-    }
-
-    /// Iterates over limbs in this bitvec
-    pub(crate) fn limbs_indices(&self) -> impl Iterator<Item = (usize, Limb)> {
-        self.limbs
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(idx, limb)| (idx * Limb::SIZE, limb))
-    }
-
     pub fn iter(&self) -> BitIter<'_> {
-        BitIter::new(&self.limbs, 0..self.len)
-    }
-
-    pub fn iter_enumerated(&self, range: Range<usize>) -> BitIterEnumerated<'_> {
-        debug_assert!(
-            range.start <= range.end && range.end <= self.len,
-            "range={range:?} exceeds len"
-        );
-        BitIterEnumerated::new(&self.limbs, range)
+        self.as_slice().iter()
     }
 }
 
-/// Iterates over the bits of a [`BitVec`].
+/// Iterates over the bits of a [`BitSlice`].
 #[derive(Clone)]
 pub struct BitIter<'a> {
-    iter: BitIterEnumerated<'a>,
-}
-
-/// Iterates over the bits of a [`BitVec`].
-#[derive(Clone)]
-pub struct BitIterEnumerated<'a> {
     limbs: &'a [Limb],
     /// Bits to be yielded
     range: Range<usize>,
 }
 
 impl<'a> BitIter<'a> {
-    fn new(limbs: &'a [Limb], range: Range<usize>) -> Self {
-        Self {
-            iter: BitIterEnumerated::new(limbs, range),
-        }
-    }
-}
-
-impl<'a> Iterator for BitIter<'a> {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.iter.next().map(|it| it.1)
-    }
-
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.iter.nth(n).map(|it| it.1)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (self.len(), Some(self.len()))
-    }
-}
-
-impl ExactSizeIterator for BitIter<'_> {
-    fn len(&self) -> usize {
-        self.iter.len()
-    }
-}
-
-impl DoubleEndedIterator for BitIter<'_> {
-    fn next_back(&mut self) -> Option<Self::Item> {
-        self.iter.next_back().map(|it| it.1)
-    }
-}
-
-impl<'a> BitIterEnumerated<'a> {
     fn new(limbs: &'a [Limb], range: Range<usize>) -> Self {
         Self { limbs, range }
     }
@@ -280,17 +430,17 @@ impl<'a> BitIterEnumerated<'a> {
     }
 }
 
-impl<'a> Iterator for BitIterEnumerated<'a> {
-    type Item = (usize, u8);
+impl<'a> Iterator for BitIter<'a> {
+    type Item = u8;
 
     fn next(&mut self) -> Option<Self::Item> {
         let idx = self.range.next()?;
-        Some((idx, self.bit(idx)))
+        Some(self.bit(idx))
     }
 
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         let idx = self.range.nth(n)?;
-        Some((idx, self.bit(idx)))
+        Some(self.bit(idx))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -298,16 +448,16 @@ impl<'a> Iterator for BitIterEnumerated<'a> {
     }
 }
 
-impl ExactSizeIterator for BitIterEnumerated<'_> {
+impl ExactSizeIterator for BitIter<'_> {
     fn len(&self) -> usize {
         self.range.len()
     }
 }
 
-impl DoubleEndedIterator for BitIterEnumerated<'_> {
+impl DoubleEndedIterator for BitIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         let idx = self.range.next_back()?;
-        Some((idx, self.bit(idx)))
+        Some(self.bit(idx))
     }
 }
 

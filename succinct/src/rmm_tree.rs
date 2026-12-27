@@ -1,8 +1,8 @@
 use std::ops::{self, Range, RangeBounds, RangeFrom, RangeTo};
 
-use crate::block_cap;
+use crate::{Limb, bitvec::AlignedBitSlice, block_cap};
 
-use super::{BitVec, Limb, testcase};
+use super::testcase;
 
 pub(crate) const BLOCK_SIZE: usize = 512;
 
@@ -105,7 +105,7 @@ impl Node {
 }
 
 impl RmmTree {
-    pub(crate) fn new(bp: &BitVec) -> RmmTree {
+    pub(crate) fn new(bp: AlignedBitSlice) -> RmmTree {
         let n_leaves = block_cap(bp.len(), BLOCK_SIZE);
         let n_nodes = NodeIndex::heap_size(n_leaves);
 

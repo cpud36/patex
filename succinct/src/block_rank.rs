@@ -1,8 +1,8 @@
 use std::ops;
 
-use crate::testcase;
+use crate::{bitvec::AlignedBitSlice, testcase};
 
-use super::{BitVec, Limb, block_cap};
+use super::{Limb, block_cap};
 
 const LIMBS_PER_BLOCK: usize = 8;
 const BLOCKS_PER_SUPER: usize = 16;
@@ -23,7 +23,7 @@ struct SuperBlock {
 }
 
 impl BlockRank {
-    pub(crate) fn from_bits(data: &BitVec) -> BlockRank {
+    pub(crate) fn from_bits(data: AlignedBitSlice) -> BlockRank {
         let capacity = block_cap(data.len(), SUPER_BLOCK_SIZE);
         let mut super_blocks = Vec::with_capacity(capacity);
         let mut chunks = data.chunks_exact(SUPER_BLOCK_SIZE);

@@ -1,4 +1,6 @@
-use super::{BitVec, block_cap, testcase};
+use crate::bitvec::AlignedBitSlice;
+
+use super::{block_cap, testcase};
 
 /// This size is independent from the limb size.
 /// We store precomputed `select1` with this stride.
@@ -20,7 +22,11 @@ struct Block {
 }
 
 impl BlockSelect {
-    pub(crate) fn from_bits(data: &BitVec, count1: usize, block_size: usize) -> BlockSelect {
+    pub(crate) fn from_bits(
+        data: AlignedBitSlice,
+        count1: usize,
+        block_size: usize,
+    ) -> BlockSelect {
         assert!(block_size.is_power_of_two());
         testcase!(count1 == 0);
         let capacity = block_cap(count1, SELECT_BLOCK_SIZE) + 1;

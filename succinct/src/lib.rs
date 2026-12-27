@@ -28,6 +28,11 @@ pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
 }
 
 #[inline]
+pub(self) fn div_ceil(lhs: usize, rhs: usize) -> usize {
+    (lhs + rhs - 1) / rhs
+}
+
+#[inline]
 pub(self) fn align_up(index: usize, block_size: usize) -> usize {
     assert!(block_size.is_power_of_two());
     (index + block_size - 1) & !(block_size - 1)
@@ -111,9 +116,10 @@ impl RankSelect {
     }
 
     fn new(data: BitVec, rank1: Option<usize>) -> RankSelect {
-        let rank1 = rank1.unwrap_or_else(|| data.rank1(0..data.len()));
-        let block_rank = BlockRank::from_bits(&data);
-        let block_select = BlockSelect::from_bits(&data, rank1, block_rank::SUPER_BLOCK_SIZE);
+        let rank1 = rank1.unwrap_or_else(|| data.as_slice().count1());
+        let block_rank = BlockRank::from_bits(data.as_slice());
+        let block_select =
+            BlockSelect::from_bits(data.as_slice(), rank1, block_rank::SUPER_BLOCK_SIZE);
         RankSelect {
             block_rank,
             block_select,
@@ -163,7 +169,7 @@ impl RankSelect {
         let mut range = 0..range.end;
         let mut rank = 0;
         rank += self.block_rank.rank1(&mut range);
-        rank += self.data.rank1(range);
+        rank += self.data.as_slice().rank1(range);
 
         rank
     }
@@ -181,7 +187,7 @@ impl RankSelect {
 
         let sb_range = self.block_select.select1_block_range(rank);
         let index = self.block_rank.select1(sb_range, &mut rank);
-        self.data.select1(index, rank)
+        self.data.as_slice().select1(index, rank)
     }
 
     pub fn successor1(&self, idx: usize) -> Option<usize> {

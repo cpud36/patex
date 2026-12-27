@@ -284,7 +284,7 @@ impl BalancedParenthesisBuilder {
 impl BalancedParenthesis {
     pub(crate) fn from_bits(parens: BitVec) -> BalancedParenthesis {
         BalancedParenthesis {
-            rmm: RmmTree::new(&parens),
+            rmm: RmmTree::new(parens.as_slice()),
             parens,
         }
     }
@@ -441,20 +441,20 @@ pub(crate) fn find_last(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Op
 }
 
 fn find_first_naive(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<usize> {
-    for (idx, bit) in bp.iter_enumerated(range) {
+    for (idx, bit) in bp.slice(range.clone()).iter().enumerate() {
         *delta -= (bit as i64) * 2 - 1;
         if *delta == 0 {
-            return Some(idx);
+            return Some(range.start + idx);
         }
     }
     None
 }
 
 fn find_last_naive(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<usize> {
-    for (idx, bit) in bp.iter_enumerated(range).rev() {
+    for (idx, bit) in bp.slice(range.clone()).iter().enumerate().rev() {
         *delta -= (bit as i64) * 2 - 1;
         if *delta == 0 {
-            return Some(idx);
+            return Some(range.start + idx);
         }
     }
     None
