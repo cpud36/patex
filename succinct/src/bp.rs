@@ -296,6 +296,11 @@ impl BalancedParenthesis {
         self.parens.iter().map(Parenthesis::from_bit)
     }
 
+    /// Returns the total number of parens
+    pub fn len(&self) -> usize {
+        self.parens.len()
+    }
+
     /// Returns if there is an opening paren at given index.
     pub fn is_open(&self, index: usize) -> bool {
         self.parens.is1(index)
@@ -388,6 +393,14 @@ impl BalancedParenthesis {
         self.find_last(..close, 1).unwrap()
     }
 
+    /// Returns whether paren pair starting outer full encloses paren pair at inner
+    #[track_caller]
+    pub fn covers(&self, outer: usize, inner: usize) -> bool {
+        debug_assert!(self.is_open(outer));
+        debug_assert!(self.is_open(inner));
+        outer < inner && inner < self.close(outer)
+    }
+
     /// Finds closest paren pair, that contains this paren.
     ///
     /// In other words, finds parent paren pair.
@@ -416,10 +429,8 @@ impl BalancedParenthesis {
         if cfg!(debug_assertions)
             && let Some(parent) = parent
         {
-            let parent_end = self.close(parent);
-            let parent_range = parent..=parent_end;
-            assert!(parent_range.contains(&lhs));
-            assert!(parent_range.contains(&rhs));
+            assert!(self.covers(parent, lhs));
+            assert!(self.covers(parent, rhs));
         }
 
         parent
