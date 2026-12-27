@@ -51,12 +51,16 @@ macro_rules! check {
 
 pub fn full_test(bp: &BalancedParenthesis) {
     let mut stack = Vec::new();
+    let mut node_index = 0;
     for (idx, paren) in bp.iter().enumerate() {
         let parent = stack.last().copied();
         match paren {
             Parenthesis::Open => {
                 check!(bp.enclose(idx) == parent);
+                check!(bp.paren_index(idx) == node_index);
+                check!(bp.index_paren(node_index) == idx);
                 stack.push(idx);
+                node_index += 1;
             }
             Parenthesis::Close => {
                 let open = stack.pop().unwrap();

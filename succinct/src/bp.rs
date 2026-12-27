@@ -4,7 +4,7 @@ use std::{
     str::FromStr,
 };
 
-use crate::testcase;
+use crate::{block_rank::BlockRank, testcase};
 
 use super::{
     BitVec, align_down, align_up,
@@ -58,6 +58,7 @@ const FORCE_LINEAR_SEARCH: bool = false;
 pub struct BalancedParenthesis {
     parens: BitVec,
     rmm: RmmTree,
+    block_rank: BlockRank,
 }
 
 #[derive(Default)]
@@ -285,6 +286,7 @@ impl BalancedParenthesis {
     pub(crate) fn from_bits(parens: BitVec) -> BalancedParenthesis {
         BalancedParenthesis {
             rmm: RmmTree::new(parens.as_slice()),
+            block_rank: BlockRank::from_bits(parens.as_slice()),
             parens,
         }
     }
@@ -317,14 +319,19 @@ impl BalancedParenthesis {
     /// See [`Self::index_paren`] for the inverse.
     pub fn paren_index(&self, open: usize) -> usize {
         debug_assert!(self.is_open(open));
-        // self.data.rank1(open)
-        // self.bp.node_index(open)
-        todo!()
+        debug_assert!(open < self.parens.len());
+        let mut range = 0..open;
+        let mut rank = 0;
+        rank += self.block_rank.rank1(&mut range);
+        rank += self.parens.as_slice().rank1(range);
+        rank
     }
 
     /// Given a dense index from [`Self::paren_index`], returns the respective opening paren.
-    pub fn index_paren(&self, _index: usize) -> usize {
-        todo!()
+    pub fn index_paren(&self, index: usize) -> usize {
+        let mut rank = index;
+        let base_index = self.block_rank.select1(.., &mut rank);
+        self.parens.as_slice().select1(base_index, rank)
     }
 
     /// Is this paren pair a leaf.
