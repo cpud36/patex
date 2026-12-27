@@ -18,3 +18,10 @@ path = "fuzz_targets/succinct_rank_select.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "succinct_bp"
+path = "fuzz_targets/succinct_bp.rs"
+test = false
+doc = false
+bench = false
