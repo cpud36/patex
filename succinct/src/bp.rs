@@ -1,10 +1,11 @@
 use std::{
     fmt::{self, Write},
+    mem,
     ops::{Range, RangeFrom, RangeTo},
     str::FromStr,
 };
 
-use crate::{block_rank::BlockRank, testcase};
+use crate::{bitvec::AlignedBitSlice, block_rank::BlockRank, testcase};
 
 use super::{
     BitVec, align_down, align_up,
@@ -400,6 +401,30 @@ impl BalancedParenthesis {
         self.find_last(..open, 1)
     }
 
+    /// Retunrs closest paren pair, that contains both lhs and rhs.
+    pub fn double_enclose(&self, mut lhs: usize, mut rhs: usize) -> Option<usize> {
+        debug_assert!(self.is_open(lhs));
+        debug_assert!(self.is_open(rhs));
+
+        if rhs < lhs {
+            mem::swap(&mut lhs, &mut rhs);
+        }
+
+        let pos = self.range_min(lhs..rhs);
+        let parent = self.enclose(pos);
+
+        if cfg!(debug_assertions)
+            && let Some(parent) = parent
+        {
+            let parent_end = self.close(parent);
+            let parent_range = parent..=parent_end;
+            assert!(parent_range.contains(&lhs));
+            assert!(parent_range.contains(&rhs));
+        }
+
+        parent
+    }
+
     /// Finds finds first index `k in range`, such that `excess(range.start..=k) = delta`. Does not consider `range.start` itself.
     ///
     /// See [`BalancedParenthesis`] docs for details.
@@ -466,6 +491,12 @@ impl BalancedParenthesis {
         let block_range = self.rmm.find_last(..block_range.start, &mut delta)?;
         find_last(&self.parens, block_range, &mut delta)
     }
+
+    /// Returns position `k in range`, which minimizes `excess(range.start..k)`.
+    /// If multiple positions exist, returns any of them.
+    fn range_min(&self, range: Range<usize>) -> usize {
+        range_min(self.parens.as_slice(), range).pos
+    }
 }
 
 /// Finds finds first index `k in range`, such that `excess(index..=k) = delta` where `index = range.start`, does not consider the index itself.
@@ -498,6 +529,38 @@ fn find_last_naive(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<
         }
     }
     None
+}
+
+#[derive(Clone, Copy, Debug)]
+struct MinPosition {
+    val: i64,
+    pos: usize,
+}
+
+impl MinPosition {
+    fn combine(self, other: MinPosition) -> MinPosition {
+        if self.val <= other.val { self } else { other }
+    }
+
+    fn update(&mut self, other: MinPosition) {
+        *self = self.combine(other);
+    }
+}
+
+fn range_min(bp: AlignedBitSlice, range: Range<usize>) -> MinPosition {
+    let mut min = MinPosition {
+        val: 0,
+        pos: range.start,
+    };
+    let mut excess = 0;
+    for (idx, bit) in bp.slice(range.clone()).iter().enumerate() {
+        excess += (bit as i64) * 2 - 1;
+        min.update(MinPosition {
+            val: excess,
+            pos: range.start + idx + 1,
+        });
+    }
+    min
 }
 
 #[cfg(feature = "arbitrary")]

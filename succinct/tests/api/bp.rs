@@ -5,6 +5,8 @@ fn smoke() {
     let bp = parse("(()(()))");
     assert_eq!(bp.close(3), 6);
     assert_eq!(bp.open(6), 3);
+
+    assert_eq!(bp.double_enclose(1, 4), Some(0));
 }
 
 #[test]

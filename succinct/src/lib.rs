@@ -59,7 +59,10 @@ pub(self) fn normalize_range(
         Bound::Excluded(it) => *it,
         Bound::Unbounded => allowed.end,
     };
-    assert!(allowed.start <= start && start <= end && end <= allowed.end);
+    assert!(
+        allowed.start <= start && start <= end && end <= allowed.end,
+        "range {start}..{end} is outside of allowed {allowed:?}"
+    );
     start..end
 }
 
@@ -307,50 +310,10 @@ impl BpTree {
         parent < child && child < self.bp.close(parent)
     }
 
-    #[expect(unused)]
-    pub fn lca(&self, mut left_open: usize, mut right_open: usize) -> usize {
-        todo!()
-        // // TODO: this is poorly optimized, since it executes in log^2 n
-        // //       ideally we should run rmq-like query here
-        // //       but for now it is hard to achieve over a third party
-        // if left_open == right_open {
-        //     return left_open;
-        // }
-        // if left_open > right_open {
-        //     mem::swap(&mut left_open, &mut right_open);
-        // }
-        // let left_depth = self.bp.depth(left_open);
-        // let right_depth = self.bp.depth(right_open);
-        // let depth = left_depth.min(right_depth);
-        // let mut l = self
-        //     .bp
-        //     .level_ancestor(left_open, left_depth - depth)
-        //     .unwrap();
-        // let mut r = self
-        //     .bp
-        //     .level_ancestor(right_open, right_depth - depth)
-        //     .unwrap();
-
-        // if l == r {
-        //     return l;
-        // }
-
-        // let mut step = depth;
-        // while step > 1 {
-        //     let half = step / 2;
-        //     step -= half;
-        //     let la = self.bp.level_ancestor(l, half).unwrap();
-        //     let ra = self.bp.level_ancestor(r, half).unwrap();
-        //     if la != ra {
-        //         l = la;
-        //         r = ra;
-        //     }
-        // }
-        // if l != r {
-        //     l = self.bp.enclose(l).unwrap();
-        //     r = self.bp.enclose(r).unwrap();
-        // }
-        // assert!(l == r);
-        // l
+    pub fn lca(&self, left_open: usize, right_open: usize) -> usize {
+        if left_open == right_open {
+            return left_open;
+        }
+        self.bp.double_enclose(left_open, right_open).unwrap()
     }
 }
