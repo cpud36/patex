@@ -298,9 +298,17 @@ impl BalancedParenthesis {
         self.parens.is1(index)
     }
 
+    fn as_open(&self, index: usize) -> Option<usize> {
+        self.parens.is1(index).then_some(index)
+    }
+
     /// Returns if there is a closing paren at given index.
     pub fn is_close(&self, index: usize) -> bool {
-        !self.parens.is1(index)
+        self.parens.is0(index)
+    }
+
+    fn as_close(&self, index: usize) -> Option<usize> {
+        self.parens.is0(index).then_some(index)
     }
 
     /// Given an opening paren, returns a (dense) index of this paren pair.
@@ -327,6 +335,31 @@ impl BalancedParenthesis {
     pub fn is_leaf(&self, open: usize) -> bool {
         debug_assert!(self.is_open(open));
         self.is_close(open + 1)
+    }
+
+    pub fn first_paren(&self, open: usize) -> Option<usize> {
+        debug_assert!(self.is_open(open));
+        self.as_open(open + 1)
+    }
+
+    pub fn last_paren(&self, open: usize) -> Option<usize> {
+        debug_assert!(self.is_open(open));
+        if self.is_close(open + 1) {
+            return None;
+        }
+        Some(self.open(self.close(open) - 1))
+    }
+
+    pub fn next_paren(&self, open: usize) -> Option<usize> {
+        debug_assert!(self.is_open(open));
+        let close = self.close(open);
+        self.as_open(close + 1)
+    }
+
+    pub fn prev_paren(&self, open: usize) -> Option<usize> {
+        debug_assert!(self.is_open(open));
+        let close = self.as_close(open.checked_sub(1)?)?;
+        Some(self.open(close))
     }
 
     /// Finds index of respective closing paren.

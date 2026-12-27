@@ -257,7 +257,6 @@ impl BpTree {
     }
 
     pub fn index(&self, open: usize) -> usize {
-        debug_assert!(self.bp.is_open(open));
         self.bp.paren_index(open)
     }
 
@@ -266,35 +265,27 @@ impl BpTree {
     }
 
     pub fn first_child(&self, open: usize) -> Option<usize> {
-        debug_assert!(self.bp.is_open(open));
-        self.bp.is_open(open + 1).then_some(open + 1)
+        self.bp.first_paren(open)
     }
 
     pub fn last_child(&self, open: usize) -> Option<usize> {
-        debug_assert!(self.bp.is_open(open));
-        if self.bp.is_close(open + 1) {
-            return None;
-        }
-        Some(self.bp.open(self.close(open) - 1))
+        self.bp.last_paren(open)
     }
 
     pub fn next_sibling(&self, open: usize) -> Option<usize> {
-        debug_assert!(self.bp.is_open(open));
-        let close = self.close(open);
-        self.bp.is_open(close + 1).then_some(close + 1)
+        self.bp.next_paren(open)
     }
 
     pub fn prev_sibling(&self, open: usize) -> Option<usize> {
-        debug_assert!(self.bp.is_open(open));
-        let prev_close = open.checked_sub(1)?;
-        if !self.bp.is_close(prev_close) {
-            return None;
-        }
-        Some(self.bp.open(prev_close))
+        self.bp.prev_paren(open)
     }
 
     pub fn close(&self, open: usize) -> usize {
         self.bp.close(open)
+    }
+
+    pub fn contains(&self, parent: usize, child: usize) -> bool {
+        parent < child && child < self.bp.close(parent)
     }
 
     #[expect(unused)]

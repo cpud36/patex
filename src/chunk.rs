@@ -186,13 +186,11 @@ impl<L: Language> ParseChunk<L> {
     }
 
     pub(crate) fn next_sibling_element(&self, el: ElementId) -> Option<ElementId> {
-        let idx = self.tree.next_sibling(el.handle())?;
-        Some(ElementId::new(idx))
+        self.tree.next_sibling(el.handle()).map(ElementId::new)
     }
 
     pub(crate) fn prev_sibling_element(&self, el: ElementId) -> Option<ElementId> {
-        let idx = self.tree.prev_sibling(el.handle())?;
-        Some(ElementId::new(idx))
+        self.tree.prev_sibling(el.handle()).map(ElementId::new)
     }
 
     pub(crate) fn next_sibling_node(&self, el: ElementId) -> Option<ElementId> {
@@ -224,9 +222,8 @@ impl<L: Language> ParseChunk<L> {
         el: ElementId,
         offset: TextSize,
     ) -> TokenAtOffset<ElementId> {
-        self.token_at_offset(offset).filter(|&token| {
-            el.handle() < token.handle() && token.handle() < self.tree.close(el.handle())
-        })
+        self.token_at_offset(offset)
+            .filter(|&token| self.tree.contains(el.handle(), token.handle()))
     }
 
     fn token_at_offset(&self, offset: TextSize) -> TokenAtOffset<ElementId> {
