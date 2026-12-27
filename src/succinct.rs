@@ -11,6 +11,8 @@ mod util;
 mod bitvec;
 mod block_rank;
 mod block_select;
+mod rmm_tree;
+mod bp;
 
 #[cfg(fuzzing)]
 pub use tests::support;
@@ -24,18 +26,29 @@ mod tests {
     mod rank_select;
 }
 
-use std::{fmt, mem};
+use std::fmt;
 
 pub use self::bitvec::BitVec;
 pub(self) use self::{bitvec::Limb, util::testcase};
 use block_rank::BlockRank;
 use block_select::BlockSelect;
-use vers_vecs::{LevelTree, Tree, TreeBuilder};
 
 #[inline]
 pub(self) fn block_cap(capacity: usize, block_size: usize) -> usize {
     assert!(block_size.is_power_of_two());
     (capacity + block_size - 1) / block_size
+}
+
+#[inline]
+pub(self) fn align_up(index: usize, block_size: usize) -> usize {
+    assert!(block_size.is_power_of_two());
+    (index + block_size - 1) & !(block_size - 1)
+}
+
+#[inline]
+pub(self) fn align_down(index: usize, block_size: usize) -> usize {
+    assert!(block_size.is_power_of_two());
+    index & !(block_size - 1)
 }
 
 pub struct RankSelect {
@@ -201,53 +214,49 @@ impl RankSelect {
     }
 }
 
+#[derive(PartialEq, Eq)]
 pub struct BpTree {
-    bp: vers_vecs::BpTree,
+    bp: bp::BalancedParenthesis,
 }
 
 #[derive(Default)]
 pub struct BpTreeBuilder {
-    bp: vers_vecs::BpBuilder,
-}
-
-impl Eq for BpTree {}
-
-impl PartialEq for BpTree {
-    fn eq(&self, other: &Self) -> bool {
-        self.bp.iter().eq(other.bp.iter())
-    }
+    bp: bp::BalancedParenthesisBuilder,
 }
 
 impl BpTreeBuilder {
     pub fn with_capacity(capacity: usize) -> BpTreeBuilder {
         BpTreeBuilder {
-            bp: vers_vecs::BpBuilder::with_capacity(capacity as u64),
+            bp: bp::BalancedParenthesisBuilder::with_capacity(capacity),
         }
     }
 
     pub fn open(&mut self) {
-        self.bp.enter_node();
+        self.bp.open();
     }
 
     pub fn close(&mut self) {
-        self.bp.leave_node();
+        self.bp.close();
     }
 
     pub fn finish(self) -> BpTree {
         BpTree {
-            bp: self.bp.build().unwrap(),
+            bp: self.bp.finish(),
         }
     }
 }
 
 impl BpTree {
-    pub fn index(&self, open: usize) -> usize {
-        self.bp.node_index(open)
+    #[expect(unused)]
+    fn from_bits(data: BitVec) -> BpTree {
+        BpTree {
+            bp: bp::BalancedParenthesis::from_bits(data),
+        }
     }
 
-    #[cfg_attr(not(fuzzing), expect(unused))]
-    pub fn is_leaf(&self, open: usize) -> bool {
-        self.bp.is_leaf(open)
+    pub fn index(&self, open: usize) -> usize {
+        debug_assert!(self.bp.is_open(open));
+        self.bp.paren_index(open)
     }
 
     pub fn parent(&self, open: usize) -> Option<usize> {
@@ -255,73 +264,81 @@ impl BpTree {
     }
 
     pub fn first_child(&self, open: usize) -> Option<usize> {
-        self.bp.first_child(open)
+        debug_assert!(self.bp.is_open(open));
+        self.bp.is_open(open + 1).then_some(open + 1)
     }
 
     pub fn last_child(&self, open: usize) -> Option<usize> {
-        self.bp.last_child(open)
+        debug_assert!(self.bp.is_open(open));
+        if self.bp.is_close(open + 1) {
+            return None;
+        }
+        Some(self.bp.open(self.close(open) - 1))
     }
 
     pub fn next_sibling(&self, open: usize) -> Option<usize> {
-        self.bp.next_sibling(open)
+        debug_assert!(self.bp.is_open(open));
+        let close = self.close(open);
+        self.bp.is_open(close + 1).then_some(close + 1)
     }
 
     pub fn prev_sibling(&self, open: usize) -> Option<usize> {
-        self.bp.previous_sibling(open)
+        debug_assert!(self.bp.is_open(open));
+        let prev_close = open.checked_sub(1)?;
+        if !self.bp.is_close(prev_close) {
+            return None;
+        }
+        Some(self.bp.open(prev_close))
     }
 
     pub fn close(&self, open: usize) -> usize {
-        self.bp.close(open).unwrap()
+        self.bp.close(open)
     }
 
-    #[cfg_attr(not(fuzzing), expect(unused))]
-    pub fn parent_close(&self, open: usize) -> Option<usize> {
-        let parent = self.bp.enclose(open)?;
-        self.bp.close(parent)
-    }
-
+    #[expect(unused)]
     pub fn lca(&self, mut left_open: usize, mut right_open: usize) -> usize {
-        // TODO: this is poorly optimized, since it executes in log^2 n
-        //       ideally we should run rmq-like query here
-        //       but for now it is hard to achieve over a third party
-        if left_open == right_open {
-            return left_open;
-        }
-        if left_open > right_open {
-            mem::swap(&mut left_open, &mut right_open);
-        }
-        let left_depth = self.bp.depth(left_open);
-        let right_depth = self.bp.depth(right_open);
-        let depth = left_depth.min(right_depth);
-        let mut l = self
-            .bp
-            .level_ancestor(left_open, left_depth - depth)
-            .unwrap();
-        let mut r = self
-            .bp
-            .level_ancestor(right_open, right_depth - depth)
-            .unwrap();
+        todo!()
+        // // TODO: this is poorly optimized, since it executes in log^2 n
+        // //       ideally we should run rmq-like query here
+        // //       but for now it is hard to achieve over a third party
+        // if left_open == right_open {
+        //     return left_open;
+        // }
+        // if left_open > right_open {
+        //     mem::swap(&mut left_open, &mut right_open);
+        // }
+        // let left_depth = self.bp.depth(left_open);
+        // let right_depth = self.bp.depth(right_open);
+        // let depth = left_depth.min(right_depth);
+        // let mut l = self
+        //     .bp
+        //     .level_ancestor(left_open, left_depth - depth)
+        //     .unwrap();
+        // let mut r = self
+        //     .bp
+        //     .level_ancestor(right_open, right_depth - depth)
+        //     .unwrap();
 
-        if l == r {
-            return l;
-        }
+        // if l == r {
+        //     return l;
+        // }
 
-        let mut step = depth;
-        while step > 1 {
-            let half = step / 2;
-            step -= half;
-            let la = self.bp.level_ancestor(l, half).unwrap();
-            let ra = self.bp.level_ancestor(r, half).unwrap();
-            if la != ra {
-                l = la;
-                r = ra;
-            }
-        }
-        if l != r {
-            l = self.bp.enclose(l).unwrap();
-            r = self.bp.enclose(r).unwrap();
-        }
-        assert!(l == r);
-        l
+        // let mut step = depth;
+        // while step > 1 {
+        //     let half = step / 2;
+        //     step -= half;
+        //     let la = self.bp.level_ancestor(l, half).unwrap();
+        //     let ra = self.bp.level_ancestor(r, half).unwrap();
+        //     if la != ra {
+        //         l = la;
+        //         r = ra;
+        //     }
+        // }
+        // if l != r {
+        //     l = self.bp.enclose(l).unwrap();
+        //     r = self.bp.enclose(r).unwrap();
+        // }
+        // assert!(l == r);
+        // l
     }
 }
