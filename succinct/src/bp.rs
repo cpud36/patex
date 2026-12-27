@@ -4,7 +4,7 @@ use std::{
     str::FromStr,
 };
 
-use crate::succinct::testcase;
+use crate::testcase;
 
 use super::{
     BitVec, align_down, align_up,

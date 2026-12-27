@@ -1,7 +1,3 @@
-use std::panic;
-
-use crate::succinct::bp::BalancedParenthesisBuilder;
-
 use super::succinct::bp::{BalancedParenthesis, Parenthesis};
 
 #[track_caller]

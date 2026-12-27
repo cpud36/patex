@@ -1,0 +1,23 @@
+[package]
+name = "patex-succinct"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vers-vecs = "1.10.2"
+arbitrary = { version = "1.5", optional = true }
+
+[target.'cfg(any(target_arch = "x86_64", target_arch = "x86"))'.dependencies]
+has_fast_pdep = "0.1.3"
+
+[dev-dependencies]
+arbtest = "0.3.2"
+
+[features]
+# we use this
+default = ["arbitrary"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

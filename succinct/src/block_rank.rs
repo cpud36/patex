@@ -1,6 +1,6 @@
 use std::ops;
 
-use crate::succinct::testcase;
+use crate::testcase;
 
 use super::{BitVec, Limb, block_cap};
 

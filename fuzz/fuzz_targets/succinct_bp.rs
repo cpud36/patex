@@ -4,7 +4,7 @@ use std::panic;
 
 use arbitrary::Unstructured;
 use libfuzzer_sys::fuzz_target;
-use patex::succinct_fuzz::bp_support;
+use patex_succinct::bp_support;
 
 fuzz_target!(|data: &[u8]| {
     let _ = check(&mut Unstructured::new(data));

@@ -160,12 +160,6 @@
 
 mod succinct;
 
-#[cfg(fuzzing)]
-#[allow(missing_docs)]
-pub mod succinct_fuzz {
-    pub use crate::succinct::*;
-}
-
 mod chunk;
 mod cursor;
 mod parse;

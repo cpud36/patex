@@ -1,6 +1,6 @@
 use std::{fmt, mem, ops::Range, slice, str::FromStr};
 
-use crate::succinct::broadword;
+use crate::broadword;
 
 use super::{block_cap, testcase};
 

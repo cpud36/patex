@@ -1,6 +1,6 @@
 use std::ops::{self, Range, RangeBounds, RangeFrom, RangeTo};
 
-use crate::succinct::block_cap;
+use crate::block_cap;
 
 use super::{BitVec, Limb, testcase};
 
