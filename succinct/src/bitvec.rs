@@ -1,6 +1,6 @@
 use std::{
     fmt, mem,
-    ops::{Bound, Range, RangeBounds},
+    ops::{Bound, ControlFlow, Range, RangeBounds},
     str::FromStr,
 };
 
@@ -22,7 +22,7 @@ pub struct AlignedBitSlice<'a> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct ExactBitSlice<'a> {
+pub struct ExactBitSlice<'a> {
     limbs: &'a [Limb],
 }
 
@@ -119,6 +119,26 @@ impl<'a> AlignedBitSlice<'a> {
         BitSlice::from(self).slice(range)
     }
 
+    fn aligned_slice(self, range: impl RangeBounds<usize>) -> AlignedBitSlice<'a> {
+        let start = match range.start_bound() {
+            Bound::Included(it) => *it,
+            Bound::Excluded(it) => *it + 1,
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(it) => *it + 1,
+            Bound::Excluded(it) => *it,
+            Bound::Unbounded => self.len(),
+        };
+        assert!(start <= end && end <= self.len());
+        assert!(start.is_multiple_of(Limb::SIZE));
+
+        AlignedBitSlice {
+            limbs: &self.limbs[start / Limb::SIZE..div_ceil(end, Limb::SIZE)],
+            len: end - start,
+        }
+    }
+
     pub(crate) fn count1(&self) -> usize {
         self.limbs.iter().map(|it| it.count1()).sum()
     }
@@ -127,6 +147,14 @@ impl<'a> AlignedBitSlice<'a> {
         assert!(range.start.is_multiple_of(Limb::SIZE), "rank1({range:?})");
         assert!(range.start <= range.end);
         assert!(range.end <= self.len());
+
+        // technically we can switch to these generic versions
+        // I am a bit worried about perf-impact of those, though
+        // So I'll leave them disabled for the time being.
+        if false {
+            return rank1(self.aligned_slice(range));
+        }
+
         let limb_start = range.start / Limb::SIZE;
         let limb_end = range.end / Limb::SIZE;
 
@@ -152,8 +180,12 @@ impl<'a> AlignedBitSlice<'a> {
         rank
     }
 
-    pub fn select1(&self, base_index: usize, mut rank: usize) -> usize {
+    pub(crate) fn select1(&self, base_index: usize, mut rank: usize) -> usize {
         assert!(base_index.is_multiple_of(Limb::SIZE));
+        // see comment in rank1 above for details why it is disabled
+        if false {
+            return base_index + select1(self.aligned_slice(base_index..), rank);
+        }
         let base_limb = base_index / Limb::SIZE;
 
         let mut index = base_index;
@@ -215,6 +247,10 @@ impl<'a> ExactBitSlice<'a> {
     /// Returns length in bits
     pub(crate) fn len(&self) -> usize {
         self.limbs.len() * Limb::SIZE
+    }
+
+    pub(crate) fn count1(&self) -> usize {
+        self.limbs.iter().map(|it| it.count1()).sum()
     }
 }
 
@@ -278,6 +314,55 @@ impl<'a> BitSlice<'a> {
 
     pub fn iter(&self) -> BitIter<'a> {
         BitIter::new(&self.limbs, self.skip..self.len)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct WordBitSlice {
+    limb: Limb,
+    len: usize,
+}
+
+impl WordBitSlice {
+    pub fn new(word: u64, nbits: usize) -> WordBitSlice {
+        debug_assert!(nbits > 0 && nbits <= Limb::SIZE, "invalid nbits={nbits}");
+        debug_assert!(
+            word.unbounded_shr(nbits as u32) == 0,
+            "word contains bits outside of nbits={nbits}: {word:#x}"
+        );
+        WordBitSlice {
+            limb: Limb(word as LimbBase),
+            len: nbits,
+        }
+    }
+
+    fn from_limb(limb: Limb, nbits: usize) -> WordBitSlice {
+        WordBitSlice {
+            limb: limb.take(nbits),
+            len: nbits,
+        }
+    }
+
+    #[expect(unused)]
+    fn is_empty(&self) -> bool {
+        self.len != 0
+    }
+
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn skip(self, skip: usize) -> WordBitSlice {
+        WordBitSlice {
+            limb: self.limb.skip(skip),
+            len: self.len.saturating_sub(skip),
+        }
+    }
+}
+
+impl BitsSequence for WordBitSlice {
+    fn try_for_each<T>(&self, mut f: impl FnMut(BitChunk) -> ControlFlow<T>) -> ControlFlow<T> {
+        f(BitChunk::Word(*self))
     }
 }
 
@@ -397,25 +482,40 @@ impl BitVec {
 
     /// Pushes nbits lower bits from a word in little endian order.
     pub fn push_bits(&mut self, word: u64, nbits: usize) {
-        debug_assert!(nbits > 0 && nbits <= 64, "invalid nbits={nbits}");
-        debug_assert!(
-            word.unbounded_shr(nbits as u32) == 0,
-            "word contains bits outside of nbits={nbits}: {word:#x}"
-        );
-        if self.len.is_multiple_of(Limb::SIZE) {
-            self.limbs.push(Limb(0));
-        }
-        let limb = self.len / Limb::SIZE;
-        let idx = self.len % Limb::SIZE;
-        let bitcap = Limb::SIZE - idx;
-        if nbits <= bitcap {
-            self.limbs[limb].push_bits(idx, word);
-        } else {
-            self.limbs[limb].push_bits(idx, word);
-            self.limbs.push(Limb(0));
-            self.limbs[limb + 1].push_bits(0, word >> bitcap);
-        }
-        self.len += nbits;
+        self.extend(WordBitSlice::new(word, nbits));
+    }
+
+    pub fn extend(&mut self, iter: impl BitsSequence) {
+        iter.for_each(|chunk| match chunk {
+            BitChunk::Word(word) => {
+                if self.len.is_multiple_of(Limb::SIZE) {
+                    self.limbs.push(word.limb);
+                } else {
+                    let limb = self.len / Limb::SIZE;
+                    let idx = self.len % Limb::SIZE;
+                    if let Some(rest) = self.limbs[limb].push_word(idx, word) {
+                        self.limbs.push(rest.limb);
+                    }
+                }
+                self.len += word.len();
+            }
+            BitChunk::Chunk(chunk) => {
+                if self.len.is_multiple_of(Limb::SIZE) {
+                    self.limbs.extend_from_slice(chunk.limbs);
+                } else {
+                    self.limbs.reserve(chunk.limbs.len());
+
+                    let idx = self.len % Limb::SIZE;
+                    let skip = Limb::SIZE - idx;
+                    for &limb in chunk.limbs {
+                        let slot = self.limbs.last_mut().unwrap();
+                        slot.push_limb(idx, limb);
+                        self.limbs.push(limb.skip(skip));
+                    }
+                }
+                self.len += chunk.len();
+            }
+        });
     }
 
     pub fn iter(&self) -> BitIter<'_> {
@@ -572,6 +672,123 @@ impl<'a> Iterator for BitChunksExact<'a> {
 
 impl<'a> ExactSizeIterator for BitChunksExact<'a> {}
 
+#[derive(Clone, Copy)]
+pub enum BitChunk<'a> {
+    Word(WordBitSlice),
+    Chunk(ExactBitSlice<'a>),
+}
+pub trait BitsSequence {
+    fn for_each(&self, mut f: impl FnMut(BitChunk)) {
+        let _ = self.try_for_each(move |chunk| {
+            f(chunk);
+            ControlFlow::<()>::Continue(())
+        });
+    }
+    fn try_for_each<T>(&self, f: impl FnMut(BitChunk) -> ControlFlow<T>) -> ControlFlow<T>;
+}
+
+impl<B: BitsSequence> BitsSequence for &'_ B {
+    fn try_for_each<T>(&self, f: impl FnMut(BitChunk) -> ControlFlow<T>) -> ControlFlow<T> {
+        B::try_for_each(self, f)
+    }
+}
+
+impl BitsSequence for ExactBitSlice<'_> {
+    fn try_for_each<T>(&self, mut f: impl FnMut(BitChunk) -> ControlFlow<T>) -> ControlFlow<T> {
+        f(BitChunk::Chunk(*self))
+    }
+}
+
+impl BitsSequence for AlignedBitSlice<'_> {
+    fn try_for_each<T>(&self, mut f: impl FnMut(BitChunk) -> ControlFlow<T>) -> ControlFlow<T> {
+        let mut limbs = self.limbs;
+        let last_len = self.len % Limb::SIZE;
+        let last = if last_len > 0 {
+            let (&last, rest) = limbs.split_last().unwrap();
+            limbs = rest;
+            Some(BitChunk::Word(WordBitSlice::from_limb(last, last_len)))
+        } else {
+            None
+        };
+        f(BitChunk::Chunk(ExactBitSlice::new(limbs)))?;
+        if let Some(last) = last {
+            f(last)?;
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+impl BitsSequence for BitSlice<'_> {
+    fn try_for_each<T>(&self, mut f: impl FnMut(BitChunk) -> ControlFlow<T>) -> ControlFlow<T> {
+        let mut limbs = self.limbs;
+        let first = if self.skip > 0 {
+            let (&limb, rest) = limbs.split_first().unwrap();
+            limbs = rest;
+            Some(BitChunk::Word(WordBitSlice::from_limb(
+                limb.skip(self.skip),
+                self.skip,
+            )))
+        } else {
+            None
+        };
+        let last_len = self.len % Limb::SIZE;
+        let last = if last_len > 0 {
+            let (&last, rest) = limbs.split_last().unwrap();
+            limbs = rest;
+            Some(BitChunk::Word(WordBitSlice::from_limb(last, last_len)))
+        } else {
+            None
+        };
+
+        if let Some(first) = first {
+            f(first)?;
+        }
+        f(BitChunk::Chunk(ExactBitSlice::new(limbs)))?;
+        if let Some(last) = last {
+            f(last)?;
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+fn rank1(bits: impl BitsSequence) -> usize {
+    let mut rank = 0;
+    bits.for_each(|chunk| {
+        rank += match chunk {
+            BitChunk::Word(word) => word.limb.count1(),
+            BitChunk::Chunk(chunk) => chunk.count1(),
+        };
+    });
+    rank
+}
+
+fn select1(bits: impl BitsSequence, mut rank: usize) -> usize {
+    let mut index = 0;
+    let result = bits.try_for_each(|chunk| match chunk {
+        BitChunk::Word(word) => {
+            if word.limb.count1() <= rank {
+                rank -= word.limb.count1();
+                index += word.len;
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(index + word.limb.select1(rank))
+            }
+        }
+        BitChunk::Chunk(chunk) => {
+            for limb in chunk.limbs.iter() {
+                if limb.count1() <= rank {
+                    rank -= limb.count1();
+                    index += Limb::SIZE;
+                } else {
+                    return ControlFlow::Break(index + limb.select1(rank));
+                }
+            }
+            ControlFlow::Continue(())
+        }
+    });
+    result.break_value().unwrap_or(index)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub(crate) struct Limb(LimbBase);
@@ -593,13 +810,30 @@ impl Limb {
         self.0 |= (bit as LimbBase) << idx;
     }
 
-    /// Pushes many bits to the limb (see [`BitVec::push_bits`]).
+    /// Pushes many bits to the limb (see [`BitVec::extend`]).
     ///
     /// Caveats:
     /// 1. Expects the caller to track the number of bits pushed.
     /// 2. Bits outside of [`Self::SIZE`] are silently dropped.
-    pub(crate) fn push_bits(&mut self, idx: usize, word: u64) {
-        self.0 |= (word as LimbBase) << idx;
+    fn push_limb(&mut self, idx: usize, limb: Limb) {
+        self.0 |= limb.0 << idx;
+    }
+
+    fn push_word(&mut self, idx: usize, word: WordBitSlice) -> Option<WordBitSlice> {
+        let cap = Self::SIZE - idx;
+        self.push_limb(idx, word.limb);
+        (word.len > cap).then_some(word.skip(cap))
+    }
+
+    fn take(self, nbits: usize) -> Limb {
+        testcase!(nbits == 0);
+        testcase!(nbits == Limb::SIZE - 1);
+        let mask = (1 << nbits) - 1;
+        Limb(self.0 & mask)
+    }
+
+    fn skip(self, skip: usize) -> Limb {
+        Limb(self.0 >> skip)
     }
 
     pub(crate) fn get(&self, bit: usize) -> u8 {
