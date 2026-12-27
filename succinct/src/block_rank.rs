@@ -26,15 +26,15 @@ impl BlockRank {
     pub(crate) fn from_bits(data: AlignedBitSlice) -> BlockRank {
         let capacity = block_cap(data.len(), SUPER_BLOCK_SIZE);
         let mut super_blocks = Vec::with_capacity(capacity);
-        let mut chunks = data.chunks_exact2(SUPER_BLOCK_SIZE);
+        let mut chunks = data.chunks_exact(SUPER_BLOCK_SIZE);
 
         let mut preceding_ones = 0;
         while let Some(chunk) = chunks.next() {
             assert!(chunk.len().is_multiple_of(LIMBS_PER_BLOCK));
-            super_blocks.push(compute_super_block(chunk, &mut preceding_ones));
+            super_blocks.push(compute_super_block(chunk.into(), &mut preceding_ones));
         }
-        if !chunks.remainder().is_empty() {
-            super_blocks.push(compute_super_block(chunks.remainder(), &mut preceding_ones));
+        if let Some(remainder) = chunks.remainder() {
+            super_blocks.push(compute_super_block(remainder, &mut preceding_ones));
         }
 
         BlockRank { super_blocks }
@@ -124,7 +124,7 @@ impl BlockRank {
     }
 }
 
-fn compute_super_block(chunk: &[Limb], preceding_ones: &mut usize) -> SuperBlock {
+fn compute_super_block(chunk: AlignedBitSlice, preceding_ones: &mut usize) -> SuperBlock {
     let mut sum = 0;
     let block_sums = prefix_sum_blocks(chunk, &mut sum);
     let mut blocks = [0; BLOCKS_PER_SUPER];
@@ -145,20 +145,16 @@ fn compute_super_block(chunk: &[Limb], preceding_ones: &mut usize) -> SuperBlock
 }
 
 fn prefix_sum_blocks(
-    chunk: &[Limb],
+    chunk: AlignedBitSlice,
     running_sum: &mut usize,
 ) -> impl ExactSizeIterator<Item = usize> {
     chunk
-        .chunks(LIMBS_PER_BLOCK)
-        .map(|block| count_ones_in_block(block))
+        .chunks(BLOCK_SIZE)
+        .map(|block| block.count1())
         .map(|block| {
             // collect sum _before_ the block
             let sum = *running_sum;
             *running_sum += block;
             sum
         })
-}
-
-fn count_ones_in_block(block: &[Limb]) -> usize {
-    block.iter().map(|limb| limb.count1()).sum()
 }

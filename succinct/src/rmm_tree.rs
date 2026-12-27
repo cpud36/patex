@@ -1,6 +1,6 @@
 use std::ops::{self, Range, RangeBounds, RangeFrom, RangeTo};
 
-use crate::{Limb, bitvec::AlignedBitSlice, block_cap};
+use crate::{bitvec::AlignedBitSlice, block_cap};
 
 use super::testcase;
 
@@ -25,19 +25,16 @@ struct Node {
 }
 
 impl Node {
-    fn from_chunk(chunk: &[Limb], mut nbits: usize) -> Node {
+    fn from_chunk(chunk: AlignedBitSlice) -> Node {
         let mut total = 0;
         // initialized in reverse, this is intentional
         let (mut min, mut max) = (i64::MAX, i64::MIN);
         let mut total_bits = 0;
-        for limb in chunk {
-            for bit in 0..Limb::SIZE.min(nbits) {
-                total += 2 * limb.get(bit) as i64 - 1;
-                min = min.min(total);
-                max = max.max(total);
-                total_bits += 1;
-            }
-            nbits = nbits.saturating_sub(Limb::SIZE);
+        for bit in chunk.iter() {
+            total += 2 * bit as i64 - 1;
+            min = min.min(total);
+            max = max.max(total);
+            total_bits += 1;
         }
         assert!(min != max, "invalid node of len {total_bits}");
         assert!(
@@ -119,22 +116,14 @@ impl RmmTree {
         ];
         let first_leaf = NodeIndex(n_nodes - n_leaves);
         let mut leaves = nodes[first_leaf.0..].iter_mut();
-        let mut chunks = bp.chunks_exact2(BLOCK_SIZE);
-        let mut nbits = bp.len();
+        let mut chunks = bp.chunks_exact(BLOCK_SIZE);
         while let Some(chunk) = chunks.next() {
             let leaf = leaves.next().unwrap();
-            *leaf = Node::from_chunk(chunk, nbits);
-            if nbits < BLOCK_SIZE {
-                debug_assert!(chunks.remainder().is_empty());
-                debug_assert!(chunks.next().is_none());
-                break;
-            }
-            nbits -= BLOCK_SIZE;
+            *leaf = Node::from_chunk(chunk.into());
         }
-        if !chunks.remainder().is_empty() {
-            let last = chunks.remainder();
+        if let Some(remainder) = chunks.remainder() {
             let leaf = leaves.next().unwrap();
-            *leaf = Node::from_chunk(last, nbits);
+            *leaf = Node::from_chunk(remainder);
         }
         assert!(leaves.next().is_none());
 

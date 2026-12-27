@@ -178,19 +178,12 @@ impl<'a> AlignedBitSlice<'a> {
     /// Splits the bitvec in chunks of the given size in bits.
     ///
     /// Size must be a multiple of Limb::SIZE.
-    #[expect(unused)]
     pub(crate) fn chunks_exact(&self, chunk_size: usize) -> BitChunksExact<'a> {
         assert!(chunk_size.is_multiple_of(Limb::SIZE));
         BitChunksExact::new(self.limbs, self.len, chunk_size)
     }
 
-    pub(crate) fn chunks_exact2(&self, chunk_size: usize) -> std::slice::ChunksExact<'a, Limb> {
-        assert!(chunk_size.is_multiple_of(Limb::SIZE));
-        self.limbs.chunks_exact(chunk_size / Limb::SIZE)
-    }
-
     #[track_caller]
-    #[expect(unused)]
     pub(crate) fn chunks(&self, chunk_size: usize) -> BitChunks<'a> {
         BitChunks::new(self.limbs, self.len, chunk_size)
     }
@@ -210,7 +203,6 @@ impl<'a> AlignedBitSlice<'a> {
 }
 
 impl<'a> ExactBitSlice<'a> {
-    #[expect(unused)]
     fn new(limbs: &'a [Limb]) -> Self {
         ExactBitSlice { limbs }
     }
@@ -538,7 +530,6 @@ pub(crate) struct BitChunksExact<'a> {
     chunk_size: usize,
 }
 
-#[expect(unused)]
 impl<'a> BitChunksExact<'a> {
     fn new(limbs: &'a [Limb], len: usize, chunk_size: usize) -> Self {
         assert!(chunk_size.is_multiple_of(Limb::SIZE));
