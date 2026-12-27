@@ -1,6 +1,6 @@
 use std::ops;
 
-use crate::{bitvec::AlignedBitSlice, testcase};
+use crate::{bitvec::AlignedBitSlice, normalize_range, testcase};
 
 use super::{Limb, block_cap};
 
@@ -62,7 +62,12 @@ impl BlockRank {
         sb.preceding_ones + block as usize
     }
 
-    pub(crate) fn select1(&self, sb_range: ops::Range<usize>, rank: &mut usize) -> usize {
+    pub(crate) fn select1(
+        &self,
+        sb_range: impl ops::RangeBounds<usize>,
+        rank: &mut usize,
+    ) -> usize {
+        let sb_range = normalize_range(sb_range, 0..self.super_blocks.len());
         let sb = self.select1_superblock(sb_range.clone(), rank);
         testcase!(*rank == 0);
         let block = self.select1_block(sb, rank);
