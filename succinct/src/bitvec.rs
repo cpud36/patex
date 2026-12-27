@@ -83,6 +83,13 @@ impl<'a> AlignedBitSlice<'a> {
         AlignedBitSlice { limbs, len }
     }
 
+    fn new_whole(limbs: &'a [Limb]) -> Self {
+        AlignedBitSlice {
+            limbs,
+            len: limbs.len() * Limb::SIZE,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -171,9 +178,21 @@ impl<'a> AlignedBitSlice<'a> {
     /// Splits the bitvec in chunks of the given size in bits.
     ///
     /// Size must be a multiple of Limb::SIZE.
-    pub(crate) fn chunks_exact(&self, chunk_size: usize) -> std::slice::ChunksExact<'a, Limb> {
+    #[expect(unused)]
+    pub(crate) fn chunks_exact(&self, chunk_size: usize) -> BitChunksExact<'a> {
+        assert!(chunk_size.is_multiple_of(Limb::SIZE));
+        BitChunksExact::new(self.limbs, self.len, chunk_size)
+    }
+
+    pub(crate) fn chunks_exact2(&self, chunk_size: usize) -> std::slice::ChunksExact<'a, Limb> {
         assert!(chunk_size.is_multiple_of(Limb::SIZE));
         self.limbs.chunks_exact(chunk_size / Limb::SIZE)
+    }
+
+    #[track_caller]
+    #[expect(unused)]
+    pub(crate) fn chunks(&self, chunk_size: usize) -> BitChunks<'a> {
+        BitChunks::new(self.limbs, self.len, chunk_size)
     }
 
     /// Iterates over limbs in this bitvec
@@ -460,6 +479,107 @@ impl DoubleEndedIterator for BitIter<'_> {
         Some(self.bit(idx))
     }
 }
+
+#[derive(Clone)]
+pub(crate) struct BitChunks<'a> {
+    limbs: &'a [Limb],
+    trailing_len: usize,
+    /// In limbs
+    chunk_size: usize,
+}
+
+impl<'a> BitChunks<'a> {
+    #[track_caller]
+    fn new(limbs: &'a [Limb], len: usize, chunk_size: usize) -> Self {
+        assert!(
+            chunk_size.is_multiple_of(Limb::SIZE),
+            "invalid chunk size: {chunk_size} not a multiple of {}",
+            Limb::SIZE
+        );
+        Self {
+            limbs,
+            trailing_len: len % Limb::SIZE,
+            chunk_size: chunk_size / Limb::SIZE,
+        }
+    }
+}
+
+impl<'a> Iterator for BitChunks<'a> {
+    type Item = AlignedBitSlice<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.limbs.len() < self.chunk_size {
+            return if !self.limbs.is_empty() {
+                let chunk = AlignedBitSlice::new(self.limbs, self.trailing_len);
+                self.limbs = &[];
+                Some(chunk)
+            } else {
+                None
+            };
+        }
+        let (chunk, rest) = self.limbs.split_at(self.chunk_size);
+        self.limbs = rest;
+        Some(AlignedBitSlice::new_whole(chunk))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = div_ceil(self.limbs.len(), self.chunk_size);
+        (len, Some(len))
+    }
+}
+
+impl<'a> ExactSizeIterator for BitChunks<'a> {}
+
+#[derive(Clone)]
+pub(crate) struct BitChunksExact<'a> {
+    limbs: &'a [Limb],
+    rem: AlignedBitSlice<'a>,
+    /// In limbs
+    chunk_size: usize,
+}
+
+#[expect(unused)]
+impl<'a> BitChunksExact<'a> {
+    fn new(limbs: &'a [Limb], len: usize, chunk_size: usize) -> Self {
+        assert!(chunk_size.is_multiple_of(Limb::SIZE));
+        let whole_chunks = align_down(len, chunk_size) / Limb::SIZE;
+        let (limbs, rem) = limbs.split_at(whole_chunks);
+        let rem = AlignedBitSlice::new(rem, len % chunk_size);
+        Self {
+            limbs,
+            rem,
+            chunk_size: chunk_size / Limb::SIZE,
+        }
+    }
+
+    pub(crate) fn remainder(&self) -> Option<AlignedBitSlice<'a>> {
+        if !self.rem.is_empty() {
+            Some(self.rem)
+        } else {
+            None
+        }
+    }
+}
+
+impl<'a> Iterator for BitChunksExact<'a> {
+    type Item = ExactBitSlice<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.limbs.is_empty() {
+            return None;
+        }
+        let (chunk, rest) = self.limbs.split_at(self.chunk_size);
+        self.limbs = rest;
+        Some(ExactBitSlice::new(chunk))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.limbs.len() / self.chunk_size;
+        (len, Some(len))
+    }
+}
+
+impl<'a> ExactSizeIterator for BitChunksExact<'a> {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]

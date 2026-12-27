@@ -119,7 +119,7 @@ impl RmmTree {
         ];
         let first_leaf = NodeIndex(n_nodes - n_leaves);
         let mut leaves = nodes[first_leaf.0..].iter_mut();
-        let mut chunks = bp.chunks_exact(BLOCK_SIZE);
+        let mut chunks = bp.chunks_exact2(BLOCK_SIZE);
         let mut nbits = bp.len();
         while let Some(chunk) = chunks.next() {
             let leaf = leaves.next().unwrap();

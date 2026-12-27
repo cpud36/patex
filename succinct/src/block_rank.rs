@@ -26,7 +26,7 @@ impl BlockRank {
     pub(crate) fn from_bits(data: AlignedBitSlice) -> BlockRank {
         let capacity = block_cap(data.len(), SUPER_BLOCK_SIZE);
         let mut super_blocks = Vec::with_capacity(capacity);
-        let mut chunks = data.chunks_exact(SUPER_BLOCK_SIZE);
+        let mut chunks = data.chunks_exact2(SUPER_BLOCK_SIZE);
 
         let mut preceding_ones = 0;
         while let Some(chunk) = chunks.next() {
