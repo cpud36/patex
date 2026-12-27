@@ -233,7 +233,6 @@ impl PeekingIterator for std::str::Chars<'_> {
 }
 
 impl BalancedParenthesisBuilder {
-    #[expect(unused)]
     pub fn new() -> BalancedParenthesisBuilder {
         BalancedParenthesisBuilder {
             parens: BitVec::new(),
@@ -248,7 +247,6 @@ impl BalancedParenthesisBuilder {
         }
     }
 
-    #[expect(unused)]
     pub fn push(&mut self, paren: Parenthesis) {
         match paren {
             Parenthesis::Open => self.open(),
@@ -291,17 +289,17 @@ impl BalancedParenthesis {
         }
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = Parenthesis> + Clone {
+    pub fn iter(&self) -> impl Iterator<Item = Parenthesis> + Clone {
         self.parens.iter().map(Parenthesis::from_bit)
     }
 
     /// Returns if there is an opening paren at given index.
-    pub(crate) fn is_open(&self, index: usize) -> bool {
+    pub fn is_open(&self, index: usize) -> bool {
         self.parens.is1(index)
     }
 
     /// Returns if there is a closing paren at given index.
-    pub(crate) fn is_close(&self, index: usize) -> bool {
+    pub fn is_close(&self, index: usize) -> bool {
         !self.parens.is1(index)
     }
 
@@ -309,7 +307,7 @@ impl BalancedParenthesis {
     ///
     /// Specifically it is the preorder index of the paren pair.
     /// See [`Self::index_paren`] for the inverse.
-    pub(crate) fn paren_index(&self, open: usize) -> usize {
+    pub fn paren_index(&self, open: usize) -> usize {
         debug_assert!(self.is_open(open));
         // self.data.rank1(open)
         // self.bp.node_index(open)
@@ -317,8 +315,7 @@ impl BalancedParenthesis {
     }
 
     /// Given a dense index from [`Self::paren_index`], returns the respective opening paren.
-    #[expect(unused)]
-    pub(crate) fn index_paren(&self, index: usize) -> usize {
+    pub fn index_paren(&self, _index: usize) -> usize {
         todo!()
     }
 
@@ -327,15 +324,14 @@ impl BalancedParenthesis {
     /// A paren pair is a leaf, if it does not contain any other paren pairs.
     /// Specifically, in the list of parens it is represented as `()`.
     #[track_caller]
-    #[expect(unused)]
-    pub(crate) fn is_leaf(&self, open: usize) -> bool {
+    pub fn is_leaf(&self, open: usize) -> bool {
         debug_assert!(self.is_open(open));
         self.is_close(open + 1)
     }
 
     /// Finds index of respective closing paren.
     #[track_caller]
-    pub(crate) fn close(&self, open: usize) -> usize {
+    pub fn close(&self, open: usize) -> usize {
         debug_assert!(self.is_open(open));
         testcase!(open == 0);
         // we have `excess(open..=close) = 0`, and `excess(open..=k) > 0` for all children k.
@@ -344,7 +340,7 @@ impl BalancedParenthesis {
 
     /// Finds index of respective opening paren.
     #[track_caller]
-    pub(crate) fn open(&self, close: usize) -> usize {
+    pub fn open(&self, close: usize) -> usize {
         debug_assert!(self.is_close(close));
         testcase!(close == self.parens.len() - 1);
         // we have `excess(open..=close) = 0`, and `excess(k..=close) < 0` for all children k.
@@ -355,7 +351,7 @@ impl BalancedParenthesis {
     ///
     /// In other words, finds parent paren pair.
     #[track_caller]
-    pub(crate) fn enclose(&self, open: usize) -> Option<usize> {
+    pub fn enclose(&self, open: usize) -> Option<usize> {
         debug_assert!(self.is_open(open));
         testcase!(open == 0);
         testcase!(open == 1);

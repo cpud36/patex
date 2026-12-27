@@ -11,24 +11,12 @@ mod block_select;
 mod rmm_tree;
 mod bp;
 
-#[cfg(fuzzing)]
-pub use tests::{bp_support, rank_support};
-
-#[cfg(any(test, fuzzing))]
-mod tests {
-    pub(self) use super as succinct;
-
-    pub mod rank_support;
-    pub mod bp_support;
-    #[cfg(test)]
-    mod rank_select;
-    #[cfg(test)]
-    mod bp;
-}
-
 use std::fmt;
 
-pub use self::bitvec::BitVec;
+pub use self::{
+    bitvec::BitVec,
+    bp::{BalancedParenthesis, BalancedParenthesisBuilder, Parenthesis},
+};
 pub(self) use self::{bitvec::Limb, util::testcase};
 use block_rank::BlockRank;
 use block_select::BlockSelect;
@@ -56,6 +44,14 @@ pub struct RankSelect {
     block_rank: BlockRank,
     block_select: BlockSelect,
     rank1: usize,
+}
+
+impl std::ops::Deref for RankSelect {
+    type Target = BitVec;
+
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
 }
 
 #[derive(Default)]

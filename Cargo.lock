@@ -61,6 +61,15 @@ dependencies = [
  "arbitrary",
  "arbtest",
  "has_fast_pdep",
+ "patex-succinct-support",
+ "vers-vecs",
+]
+
+[[package]]
+name = "patex-succinct-support"
+version = "0.1.0"
+dependencies = [
+ "patex-succinct",
  "vers-vecs",
 ]
 

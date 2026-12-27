@@ -82,6 +82,7 @@ dependencies = [
  "arbitrary",
  "libfuzzer-sys",
  "patex-succinct",
+ "patex-succinct-support",
 ]
 
 [[package]]
@@ -90,6 +91,14 @@ version = "0.1.0"
 dependencies = [
  "arbitrary",
  "has_fast_pdep",
+ "vers-vecs",
+]
+
+[[package]]
+name = "patex-succinct-support"
+version = "0.1.0"
+dependencies = [
+ "patex-succinct",
  "vers-vecs",
 ]
 

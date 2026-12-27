@@ -1,0 +1,11 @@
+[package]
+name = "patex-succinct-support"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+patex-succinct.workspace = true
+vers-vecs = "1.10.2"

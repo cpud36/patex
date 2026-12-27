@@ -1,4 +1,4 @@
-use super::bp_support::*;
+use patex_succinct_support::bp::*;
 
 #[test]
 fn smoke() {

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::succinct::{BitVec, RankSelect};
+use patex_succinct::{BitVec, RankSelect};
 
 #[track_caller]
 pub fn parse_rs(s: &str) -> RankSelect {
@@ -36,7 +36,7 @@ pub fn full_test_rs(rs: &RankSelect) {
     let mut succ1 = rs.is1(0).then_some(0).or(rs.successor1(0));
     assert!(rs.rank1(..0) == total_ones);
     assert!(rs.select1(total_ones) == succ1.unwrap_or(rs.len()));
-    for (idx, bit) in rs.data.iter().enumerate() {
+    for (idx, bit) in rs.iter().enumerate() {
         assert!(bit <= 1);
         assert!(rs.rank1(..idx) == total_ones);
         assert!(rs.predecessor1(idx) == pred1);
@@ -84,7 +84,7 @@ pub struct CheckedRankSelect {
 
 impl fmt::Debug for CheckedRankSelect {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (idx, (x, y)) in self.rs.data.iter().zip(self.vs.iter()).enumerate() {
+        for (idx, (x, y)) in self.rs.iter().zip(self.vs.iter()).enumerate() {
             if idx > 0 && idx.is_multiple_of(8) {
                 write!(f, "_")?;
             }
@@ -129,7 +129,7 @@ impl CheckedRankSelect {
     }
 
     pub fn new(rs: RankSelect) -> CheckedRankSelect {
-        let bits = vers_vecs::BitVec::from_bool_iter(rs.data.iter().map(|it| it != 0));
+        let bits = vers_vecs::BitVec::from_bool_iter(rs.iter().map(|it| it != 0));
         CheckedRankSelect {
             rs,
             vs: vers_vecs::RsVec::from_bit_vec(bits),

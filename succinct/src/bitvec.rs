@@ -207,11 +207,11 @@ impl BitVec {
             .map(|(idx, limb)| (idx * Limb::SIZE, limb))
     }
 
-    pub(crate) fn iter(&self) -> BitIter<'_> {
+    pub fn iter(&self) -> BitIter<'_> {
         BitIter::new(&self.limbs, 0..self.len)
     }
 
-    pub(crate) fn iter_enumerated(&self, range: Range<usize>) -> BitIterEnumerated<'_> {
+    pub fn iter_enumerated(&self, range: Range<usize>) -> BitIterEnumerated<'_> {
         debug_assert!(
             range.start <= range.end && range.end <= self.len,
             "range={range:?} exceeds len"
@@ -222,13 +222,13 @@ impl BitVec {
 
 /// Iterates over the bits of a [`BitVec`].
 #[derive(Clone)]
-pub(crate) struct BitIter<'a> {
+pub struct BitIter<'a> {
     iter: BitIterEnumerated<'a>,
 }
 
 /// Iterates over the bits of a [`BitVec`].
 #[derive(Clone)]
-pub(crate) struct BitIterEnumerated<'a> {
+pub struct BitIterEnumerated<'a> {
     limbs: &'a [Limb],
     /// Bits to be yielded
     range: Range<usize>,

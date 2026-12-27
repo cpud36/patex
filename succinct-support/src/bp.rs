@@ -1,4 +1,4 @@
-use super::succinct::bp::{BalancedParenthesis, Parenthesis};
+use patex_succinct::{BalancedParenthesis, Parenthesis};
 
 #[track_caller]
 pub fn parse(s: &str) -> BalancedParenthesis {
