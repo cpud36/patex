@@ -207,26 +207,107 @@ impl BitVec {
             .map(|(idx, limb)| (idx * Limb::SIZE, limb))
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = u8> {
-        let mut limbs = self.limbs.iter();
-        let mut next_limb = move || limbs.next().map_or(0, |it| it.0);
-        let mut idx = 0;
-        let mut len = self.len;
-        let mut cur = next_limb();
-        std::iter::from_fn(move || {
-            if idx == len {
-                return None;
-            }
-            if idx == Limb::SIZE {
-                cur = next_limb();
-                len -= idx;
-                idx = 0;
-            }
-            let bit = cur & 1;
-            cur >>= 1;
-            idx += 1;
-            Some(bit as u8)
-        })
+    pub(crate) fn iter(&self) -> BitIter<'_> {
+        BitIter::new(&self.limbs, 0..self.len)
+    }
+
+    pub(crate) fn iter_enumerated(&self, range: Range<usize>) -> BitIterEnumerated<'_> {
+        debug_assert!(
+            range.start <= range.end && range.end <= self.len,
+            "range={range:?} exceeds len"
+        );
+        BitIterEnumerated::new(&self.limbs, range)
+    }
+}
+
+/// Iterates over the bits of a [`BitVec`].
+#[derive(Clone)]
+pub(crate) struct BitIter<'a> {
+    iter: BitIterEnumerated<'a>,
+}
+
+/// Iterates over the bits of a [`BitVec`].
+#[derive(Clone)]
+pub(crate) struct BitIterEnumerated<'a> {
+    limbs: &'a [Limb],
+    /// Bits to be yielded
+    range: Range<usize>,
+}
+
+impl<'a> BitIter<'a> {
+    fn new(limbs: &'a [Limb], range: Range<usize>) -> Self {
+        Self {
+            iter: BitIterEnumerated::new(limbs, range),
+        }
+    }
+}
+
+impl<'a> Iterator for BitIter<'a> {
+    type Item = u8;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.iter.next().map(|it| it.1)
+    }
+
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.iter.nth(n).map(|it| it.1)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.len(), Some(self.len()))
+    }
+}
+
+impl ExactSizeIterator for BitIter<'_> {
+    fn len(&self) -> usize {
+        self.iter.len()
+    }
+}
+
+impl DoubleEndedIterator for BitIter<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.iter.next_back().map(|it| it.1)
+    }
+}
+
+impl<'a> BitIterEnumerated<'a> {
+    fn new(limbs: &'a [Limb], range: Range<usize>) -> Self {
+        Self { limbs, range }
+    }
+
+    fn bit(&self, idx: usize) -> u8 {
+        self.limbs[idx / Limb::SIZE].get(idx % Limb::SIZE)
+    }
+}
+
+impl<'a> Iterator for BitIterEnumerated<'a> {
+    type Item = (usize, u8);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let idx = self.range.next()?;
+        Some((idx, self.bit(idx)))
+    }
+
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        let idx = self.range.nth(n)?;
+        Some((idx, self.bit(idx)))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.len(), Some(self.len()))
+    }
+}
+
+impl ExactSizeIterator for BitIterEnumerated<'_> {
+    fn len(&self) -> usize {
+        self.range.len()
+    }
+}
+
+impl DoubleEndedIterator for BitIterEnumerated<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        let idx = self.range.next_back()?;
+        Some((idx, self.bit(idx)))
     }
 }
 
