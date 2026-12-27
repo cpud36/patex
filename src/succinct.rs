@@ -15,15 +15,18 @@ mod rmm_tree;
 mod bp;
 
 #[cfg(fuzzing)]
-pub use tests::support;
+pub use tests::{bp_support, rank_support};
 
 #[cfg(any(test, fuzzing))]
 mod tests {
     pub(self) use super as succinct;
 
-    pub mod support;
+    pub mod rank_support;
+    pub mod bp_support;
     #[cfg(test)]
     mod rank_select;
+    #[cfg(test)]
+    mod bp;
 }
 
 use std::fmt;

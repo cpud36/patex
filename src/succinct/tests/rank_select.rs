@@ -1,6 +1,6 @@
 use super::{
+    rank_support::{CheckedRankSelect, full_check, full_test_bits, full_test_rs, replicate},
     succinct::RankSelect,
-    support::{CheckedRankSelect, full_check, full_test_bits, full_test_rs, replicate},
 };
 
 #[test]
