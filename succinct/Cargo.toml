@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[[bench]]
+name = "bp"
+harness = false
+
 [dependencies]
 vers-vecs = "1.10.2"
 arbitrary = { version = "1.5", optional = true }
@@ -15,6 +19,9 @@ has_fast_pdep = "0.1.3"
 [dev-dependencies]
 patex-succinct-support.workspace = true
 arbtest = "0.3.2"
+criterion = "0.8.2"
+fastrand = "2.5.0"
+rustc-hash = "2.1.5"
 
 [features]
 # we use this

@@ -580,6 +580,17 @@ mod arbitrary_impls {
 
     use super::*;
 
+    impl BalancedParenthesis {
+        pub fn arbitrary_with_size(
+            u: &mut arbitrary::Unstructured,
+            size: usize,
+        ) -> arbitrary::Result<Self> {
+            assert!(size <= u32::MAX as usize);
+            let distr: Distribution = u.arbitrary()?;
+            distr.parens_with_size(u, size as u32)
+        }
+    }
+
     impl<'a> Arbitrary<'a> for BalancedParenthesis {
         fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
             let distr: Distribution = u.arbitrary()?;
@@ -611,6 +622,14 @@ mod arbitrary_impls {
             u: &mut arbitrary::Unstructured<'_>,
         ) -> arbitrary::Result<BalancedParenthesis> {
             let total = self.total(u)?;
+            self.parens_with_size(u, total)
+        }
+
+        fn parens_with_size(
+            &self,
+            u: &mut arbitrary::Unstructured<'_>,
+            total: u32,
+        ) -> arbitrary::Result<BalancedParenthesis> {
             let mut b = BalancedParenthesisBuilder::with_capacity(total as usize * 2);
 
             // The root entry is not a paren itself: it emits a forest of trees.
