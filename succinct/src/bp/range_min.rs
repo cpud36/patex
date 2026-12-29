@@ -147,14 +147,7 @@ fn word_range_min<S: Simd>(
     let lo_delta = lut_delta.swizzle_dyn(lo_nibbles).cast_signed();
     let hi_delta = lut_delta.swizzle_dyn(hi_nibbles).cast_signed();
     let byte_delta = lo_delta + hi_delta;
-    let byte_prefix = {
-        let mut v = byte_delta;
-        v += v.shift_elements_right::<1>(0);
-        v += v.shift_elements_right::<2>(0);
-        v += v.shift_elements_right::<4>(0);
-        v += v.shift_elements_right::<8>(0);
-        v
-    };
+    let byte_prefix = prefix_sum(byte_delta);
     let byte_prefix1 = byte_prefix.shift_elements_right::<1>(0);
     // FIXME: this can overflow on a all 1s chunk
     //        we should figure something out here..
@@ -207,17 +200,25 @@ fn word_range_min<S: Simd>(
 fn byte_range_min<S: Simd>(simd: S, byte: u8, active_bits: RangeFrom<usize>) -> (i8, usize) {
     let byte = mask8x16::from_bitmask(simd, byte as u64).to_vector();
     let shifts = -1 - byte * 2;
-    let sums = {
-        let mut v = shifts;
-        v += v.shift_elements_right::<1>(0);
-        v += v.shift_elements_right::<2>(0);
-        v += v.shift_elements_right::<4>(0);
-        v
-    };
+    let sums = prefix_sum(shifts);
     let active_sums = select_range(sums, active_bits.start..8, i8::MAX);
     let min = active_sums.reduce_min();
     let bit = first_set(active_sums.simd_eq(min));
     (min, bit)
+}
+
+#[inline(always)]
+#[rustfmt::skip]
+fn prefix_sum<S: Simd, T: SimdBase<S>>(mut v: T) -> T {
+    let zero = T::Element::default();
+    if T::LEN > 1 { v += v.shift_elements_right::<1>(zero); }
+    if T::LEN > 2 { v += v.shift_elements_right::<2>(zero); }
+    if T::LEN > 4 { v += v.shift_elements_right::<4>(zero); }
+    if T::LEN > 8 { v += v.shift_elements_right::<8>(zero); }
+    if T::LEN > 16 { v += v.shift_elements_right::<16>(zero); }
+    if T::LEN > 32 { v += v.shift_elements_right::<32>(zero); }
+    assert!(T::LEN <= 64, "unsupported len={}", T::LEN);
+    v
 }
 
 #[inline(always)]
