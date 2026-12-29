@@ -68,7 +68,7 @@ pub fn full_test(bp: &BalancedParenthesis) {
     // avoid running exhastive test on large input
     // the values here were hand-picked to make running test suite
     // in reasonable time
-    let total_budget = 1_000_000;
+    let total_budget = 500_000_000;
     let guaranteed_budget = 32;
     let budget = {
         // our suite requires ~`len^3 / 6` ops for full run
