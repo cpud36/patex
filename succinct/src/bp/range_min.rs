@@ -129,9 +129,9 @@ fn word_range_min<S: Simd>(
 ) -> (ExcessPosition, i64) {
     use crate::normalize_range;
 
-    let lut_delta = lut_i8x16(simd, |v| scalar_byte_excess(v, 4));
-    let lut_min = lut_i8x16(simd, |v| scalar_byte_min(v, 4).excess as i8);
-    let lut_minpos: [u8; 16] = lut_u8(|v| scalar_byte_min(v, 4).pos as u8);
+    let lut_delta = u8x16::from_fn(simd, |v| scalar_byte_excess(v as u8, 4) as u8);
+    let lut_min = u8x16::from_fn(simd, |v| scalar_byte_min(v as u8, 4).excess as u8);
+    let lut_minpos: [u8; 16] = std::array::from_fn(|v| scalar_byte_min(v as u8, 4).pos as u8);
 
     let active_range = normalize_range(range, 0..128);
     let active_bytes = {
@@ -144,8 +144,8 @@ fn word_range_min<S: Simd>(
         mask8x16::from_bitmask(simd, ((1 << b) - 1) << a)
     };
 
-    let lo_nibbles = word & u8x16::splat(simd, 0x0F);
-    let hi_nibbles = (word >> 4) & u8x16::splat(simd, 0x0F);
+    let lo_nibbles = word & 0x0F;
+    let hi_nibbles = (word >> 4) & 0x0F;
 
     let lo_delta = lut_delta.swizzle_dyn(lo_nibbles).cast_signed();
     let hi_delta = lut_delta.swizzle_dyn(hi_nibbles).cast_signed();
@@ -162,6 +162,7 @@ fn word_range_min<S: Simd>(
     // FIXME: this can overflow on a all 1s chunk
     //        we should figure something out here..
     // let excess = byte_prefix.to_array()[15] as i64;
+    // cast u64 gives the same performance
     let excess = word.count_ones().reduce_sum() as i64 * 2 - 128;
 
     let lo_byte_min = lut_min.swizzle_dyn(lo_nibbles).cast_signed();
@@ -177,9 +178,9 @@ fn word_range_min<S: Simd>(
         let byte_idx = active_range.start / 8;
         let bit_idx = active_range.start % 8;
         let active_bits = mask8x16::from_bitmask(simd, (0xFF << bit_idx) & 0xFF);
-        let byte = word.to_array()[byte_idx];
+        let byte = word[byte_idx];
         let byte = mask8x16::from_bitmask(simd, byte as u64).to_vector();
-        let shifts = i8x16::splat(simd, -1) - (byte * i8x16::splat(simd, 2));
+        let shifts = -1 - byte * 2;
         let sums = {
             let mut v = shifts;
             v += v.shift_elements_right::<1>(0);
@@ -189,9 +190,9 @@ fn word_range_min<S: Simd>(
         };
         let active_sums = active_bits.select(sums, i8x16::splat(simd, 127));
         let rmin = active_sums.reduce_min();
-        let min = byte_prefix1.to_array()[byte_idx] + rmin;
+        let min = byte_prefix1[byte_idx] + rmin;
         if min <= local_min {
-            let bit = first_set(active_sums.simd_eq(i8x16::splat(simd, rmin)));
+            let bit = first_set(active_sums.simd_eq(rmin));
             let ep = ExcessPosition {
                 excess: min as i64,
                 pos: byte_idx * 8 + bit + 1,
@@ -202,8 +203,8 @@ fn word_range_min<S: Simd>(
 
     let equal = {
         let (a, b) = lo_cand.interleave(hi_cand);
-        let a = a.simd_eq(i8x16::splat(simd, local_min));
-        let b = b.simd_eq(i8x16::splat(simd, local_min));
+        let a = a.simd_eq(local_min);
+        let b = b.simd_eq(local_min);
         mask8x32::from_bitmask(simd, a.to_bitmask() | (b.to_bitmask() << 16))
     };
     let nibble_index = first_set(equal);
@@ -227,15 +228,6 @@ fn first_set<S: Simd, M: SimdMask<S>>(mask: M) -> usize {
     let bits = mask.to_bitmask();
     debug_assert!(bits != 0);
     bits.trailing_zeros() as usize
-}
-
-fn lut_i8x16<S: Simd>(simd: S, f: impl Fn(u8) -> i8) -> u8x16<S> {
-    let array = std::array::from_fn(|idx| f(idx as u8));
-    i8x16::simd_from(simd, array).cast_unsigned()
-}
-
-fn lut_u8<const N: usize>(f: impl Fn(u8) -> u8) -> [u8; N] {
-    std::array::from_fn(|idx| f(idx as u8))
 }
 
 const fn scalar_byte_excess(v: u8, len: usize) -> i8 {
