@@ -455,7 +455,11 @@ impl BalancedParenthesis {
         testcase!(index % rmm_tree::BLOCK_SIZE == rmm_tree::BLOCK_SIZE - 1);
 
         if FORCE_LINEAR_SEARCH {
-            return find_first(&self.parens, range.start..self.parens.len(), &mut delta);
+            return excess::find_first(
+                self.parens.as_slice(),
+                range.start..self.parens.len(),
+                &mut delta,
+            );
         }
 
         let mut first_block = index..align_up(index, rmm_tree::BLOCK_SIZE);
@@ -463,7 +467,8 @@ impl BalancedParenthesis {
         if in_last_block {
             first_block.end = self.parens.len();
         }
-        let found_first_block = find_first(&self.parens, first_block.clone(), &mut delta);
+        let found_first_block =
+            excess::find_first(self.parens.as_slice(), first_block.clone(), &mut delta);
         if found_first_block.is_some() || in_last_block {
             return found_first_block;
         }
@@ -478,7 +483,7 @@ impl BalancedParenthesis {
         if self.parens.len() <= block_range.end {
             block_range.end = self.parens.len();
         }
-        find_first(&self.parens, block_range, &mut delta)
+        excess::find_first(self.parens.as_slice(), block_range, &mut delta)
     }
 
     /// Finds finds last index `k in range`, such that `excess(k..index) = delta`, where `index := range.end`. Does not consider the `index` itself.
@@ -496,16 +501,18 @@ impl BalancedParenthesis {
         testcase!(range.end % rmm_tree::BLOCK_SIZE == rmm_tree::BLOCK_SIZE - 1);
 
         if FORCE_LINEAR_SEARCH {
-            return find_last(&self.parens, 0..range.end, &mut delta);
+            return excess::find_last(self.parens.as_slice(), 0..range.end, &mut delta);
         }
 
         let block_range = align_down(range.end, rmm_tree::BLOCK_SIZE)..range.end;
-        if let Some(res) = find_last(&self.parens, block_range.clone(), &mut delta) {
+        if let Some(res) =
+            excess::find_last(self.parens.as_slice(), block_range.clone(), &mut delta)
+        {
             return Some(res);
         }
 
         let block_range = self.rmm.find_last(..block_range.start, &mut delta)?;
-        find_last(&self.parens, block_range, &mut delta)
+        excess::find_last(self.parens.as_slice(), block_range, &mut delta)
     }
 
     /// Returns position `k in range`, which minimizes `excess(range.start..k)`.
@@ -530,38 +537,6 @@ impl BalancedParenthesis {
         );
         best_min.pos
     }
-}
-
-/// Finds finds first index `k in range`, such that `excess(index..=k) = delta` where `index = range.start`, does not consider the index itself.
-pub(crate) fn find_first(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<usize> {
-    // TODO: swar/simd/lut
-    find_first_naive(bp, range, delta)
-}
-
-/// Finds finds last(closest) index `k in range`, such that `excess(k..=index) = delta` where `index = range.end`.
-pub(crate) fn find_last(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<usize> {
-    // TODO: swar/simd/lut
-    find_last_naive(bp, range, delta)
-}
-
-fn find_first_naive(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<usize> {
-    for (idx, bit) in bp.slice(range.clone()).iter().enumerate() {
-        *delta -= (bit as i64) * 2 - 1;
-        if *delta == 0 {
-            return Some(range.start + idx);
-        }
-    }
-    None
-}
-
-fn find_last_naive(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<usize> {
-    for (idx, bit) in bp.slice(range.clone()).iter().enumerate().rev() {
-        *delta -= (bit as i64) * 2 - 1;
-        if *delta == 0 {
-            return Some(range.start + idx);
-        }
-    }
-    None
 }
 
 #[cfg(feature = "arbitrary")]
