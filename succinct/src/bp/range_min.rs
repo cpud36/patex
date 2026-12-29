@@ -1,4 +1,4 @@
-use std::ops::{Range, RangeBounds};
+use std::ops::{Range, RangeBounds, RangeFrom};
 
 use fearless_simd::prelude::*;
 use fearless_simd::{Level, dispatch, mask8x16, u8x16};
@@ -173,22 +173,9 @@ fn word_range_min<S: Simd>(
 
     if !active_range.start.is_multiple_of(8) {
         let byte_idx = active_range.start / 8;
-        let bit_idx = active_range.start % 8;
-        let byte = word[byte_idx];
-        let byte = mask8x16::from_bitmask(simd, byte as u64).to_vector();
-        let shifts = -1 - byte * 2;
-        let sums = {
-            let mut v = shifts;
-            v += v.shift_elements_right::<1>(0);
-            v += v.shift_elements_right::<2>(0);
-            v += v.shift_elements_right::<4>(0);
-            v
-        };
-        let active_sums = select_range(sums, bit_idx..8, i8::MAX);
-        let rmin = active_sums.reduce_min();
-        let min = byte_prefix1[byte_idx] + rmin;
+        let (min, bit) = byte_range_min(simd, word[byte_idx], active_range.start % 8..);
+        let min = byte_prefix1[byte_idx] + min;
         if min <= local_min {
-            let bit = first_set(active_sums.simd_eq(rmin));
             let ep = ExcessPosition {
                 excess: min as i64,
                 pos: byte_idx * 8 + bit + 1,
@@ -214,6 +201,23 @@ fn word_range_min<S: Simd>(
         },
         excess,
     )
+}
+
+#[inline(always)]
+fn byte_range_min<S: Simd>(simd: S, byte: u8, active_bits: RangeFrom<usize>) -> (i8, usize) {
+    let byte = mask8x16::from_bitmask(simd, byte as u64).to_vector();
+    let shifts = -1 - byte * 2;
+    let sums = {
+        let mut v = shifts;
+        v += v.shift_elements_right::<1>(0);
+        v += v.shift_elements_right::<2>(0);
+        v += v.shift_elements_right::<4>(0);
+        v
+    };
+    let active_sums = select_range(sums, active_bits.start..8, i8::MAX);
+    let min = active_sums.reduce_min();
+    let bit = first_set(active_sums.simd_eq(min));
+    (min, bit)
 }
 
 #[inline(always)]
