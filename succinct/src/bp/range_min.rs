@@ -85,8 +85,7 @@ fn simd<S: Simd>(
     if skip > 0 {
         // our first chunk is partial
         // so we use special processing here
-        if let Some(chunk) = bits.next_chunk() {
-            let word = u8x16::simd_from(simd, chunk);
+        if let Some(word) = bits.next_chunk(simd) {
             let (min, total) = word_range_min(simd, word, skip - 1..);
             debug_assert!(skip <= min.pos);
             best_min.update_min(*cur + min);
@@ -103,8 +102,7 @@ fn simd<S: Simd>(
     }
 
     // these chunks are whole, so just process them as is
-    while let Some(chunk) = bits.next_chunk() {
-        let word = u8x16::simd_from(simd, chunk);
+    while let Some(word) = bits.next_chunk(simd) {
         let (min, total) = word_range_min(simd, word, ..);
         best_min.update_min(*cur + min);
         cur.excess += total;

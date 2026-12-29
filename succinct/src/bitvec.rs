@@ -4,6 +4,8 @@ use std::{
     str::FromStr,
 };
 
+use fearless_simd::{Simd, SimdBase};
+
 use crate::{align_down, broadword, div_ceil, normalize_range};
 
 use super::{block_cap, testcase};
@@ -519,8 +521,11 @@ impl<'a> BitIter<'a> {
         self.limbs[idx / Limb::SIZE].get(idx % Limb::SIZE)
     }
 
-    pub(crate) fn next_chunk<const N: usize>(&mut self) -> Option<[u8; N]> {
-        let bits = N * 8;
+    pub(crate) fn next_chunk<S: Simd, T: SimdBase<S, Element = u8>>(
+        &mut self,
+        simd: S,
+    ) -> Option<T> {
+        let bits = T::LEN * 8;
         assert!(bits.is_multiple_of(mem::size_of::<Limb>()));
 
         if self.range.start + bits > self.range.end {
@@ -540,11 +545,15 @@ impl<'a> BitIter<'a> {
         let start = self.range.start / Limb::SIZE;
         self.range.start += bits;
 
-        let bytes: [u8; N] = unsafe { self.limbs[start..].as_ptr().cast::<[u8; N]>().read() };
+        let chunk = unsafe {
+            let ptr = self.limbs[start..].as_ptr().cast::<u8>();
+            let data = std::slice::from_raw_parts(ptr, T::LEN);
+            T::from_slice(simd, data)
+        };
         if cfg!(target_endian = "big") {
             todo!()
         }
-        Some(bytes)
+        Some(chunk)
     }
 }
 
