@@ -86,6 +86,7 @@ fn simd<S: Simd>(
         // our first chunk is partial
         // so we use special processing here
         if let Some(word) = bits.next_chunk(simd) {
+            let word: u8x16<S> = word;
             let (min, total) = word_range_min(simd, word, skip - 1..);
             debug_assert!(skip <= min.pos);
             best_min.update_min(*cur + min);
@@ -103,6 +104,8 @@ fn simd<S: Simd>(
 
     // these chunks are whole, so just process them as is
     while let Some(word) = bits.next_chunk(simd) {
+        // using u8x16 seems to be faster, even if avx is available
+        let word: u8x16<S> = word;
         let (min, total) = word_range_min(simd, word, ..);
         best_min.update_min(*cur + min);
         cur.excess += total;
@@ -120,16 +123,19 @@ fn simd<S: Simd>(
 /// We use generics for range here, to generate separate copies for `..` and `a..`.
 /// It is expected to improve perf on large ranges.
 #[inline(always)]
-fn word_range_min<S: Simd>(
+fn word_range_min<S: Simd, T>(
     simd: S,
-    word: u8x16<S>,
+    word: T,
     range: impl RangeBounds<usize>,
-) -> (ExcessPosition, i64) {
+) -> (ExcessPosition, i64)
+where
+    T: SimdBase<S, Element = u8> + SimdInt<S> + SimdInto<T::Bytes, S>,
+{
     use crate::normalize_range;
 
-    let lut_delta = u8x16::from_fn(simd, |v| scalar_byte_excess(v as u8, 4) as u8);
-    let lut_min = u8x16::from_fn(simd, |v| scalar_byte_min(v as u8, 4).excess as u8);
-    let lut_minpos: [u8; 16] = std::array::from_fn(|v| scalar_byte_min(v as u8, 4).pos as u8);
+    let lut_delta = T::from_fn(simd, |v| scalar_byte_excess(v as u8, 4) as u8);
+    let lut_min = T::from_fn(simd, |v| scalar_byte_min(v as u8, 4).excess as u8);
+    let lut_minpos = T::from_fn(simd, |v| scalar_byte_min(v as u8, 4).pos as u8);
 
     let active_range = normalize_range(range, 0..128);
     let active_bytes = {
@@ -177,11 +183,12 @@ fn word_range_min<S: Simd>(
         }
     }
 
-    let equal = {
+    let nibble_index = {
         let (a, b) = lo_cand.interleave(hi_cand);
-        a.combine(b).simd_eq(local_min)
+        let a = a.simd_eq(local_min);
+        let b = b.simd_eq(local_min);
+        first_set2(a, b)
     };
-    let nibble_index = first_set(equal);
     debug_assert!(
         active_range.contains(&(nibble_index * 4)),
         "active range {active_range:?} nibble_index={nibble_index} local_min={local_min}\nlo_min={lo_min:?} hi_min={hi_min:?}\nlo_candidates={lo_cand:?} hi_candidates={hi_cand:?}\nactive_bytes={active_bytes:?}"
@@ -241,6 +248,19 @@ fn first_set<S: Simd, M: SimdMask<S>>(mask: M) -> usize {
     let bits = mask.to_bitmask();
     debug_assert!(bits != 0);
     bits.trailing_zeros() as usize
+}
+
+fn first_set2<S: Simd, M: SimdMask<S>>(a: M, b: M) -> usize {
+    if M::LEN < 32 {
+        let bits = a.to_bitmask() + (b.to_bitmask() << M::LEN);
+        debug_assert!(bits != 0);
+        return bits.trailing_zeros() as usize;
+    }
+    if a.to_bitmask() != 0 {
+        first_set(a)
+    } else {
+        M::LEN + first_set(b)
+    }
 }
 
 const fn scalar_byte_excess(v: u8, len: usize) -> i8 {
