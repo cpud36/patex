@@ -1,7 +1,7 @@
 use std::ops::RangeBounds;
 
 use fearless_simd::prelude::*;
-use fearless_simd::{Level, dispatch, i8x16, mask8x16, mask8x32, u8x16};
+use fearless_simd::{Level, dispatch, i8x16, mask8x16, u8x16};
 
 use crate::bitvec::AlignedBitSlice;
 use crate::bitvec::BitIter;
@@ -201,9 +201,7 @@ fn word_range_min<S: Simd>(
 
     let equal = {
         let (a, b) = lo_cand.interleave(hi_cand);
-        let a = a.simd_eq(local_min);
-        let b = b.simd_eq(local_min);
-        mask8x32::from_bitmask(simd, a.to_bitmask() | (b.to_bitmask() << 16))
+        a.combine(b).simd_eq(local_min)
     };
     let nibble_index = first_set(equal);
     debug_assert!(
