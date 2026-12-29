@@ -18,7 +18,7 @@ impl fmt::Debug for ExcessPosition {
 }
 
 impl ExcessPosition {
-    pub(crate) fn new_empty(pos: usize) -> ExcessPosition {
+    pub(crate) const fn new_empty(pos: usize) -> ExcessPosition {
         ExcessPosition {
             excess: i64::MAX,
             pos,
@@ -29,7 +29,7 @@ impl ExcessPosition {
         self.excess == i64::MAX
     }
 
-    pub(crate) fn update_min(&mut self, cur: ExcessPosition) {
+    pub(crate) const fn update_min(&mut self, cur: ExcessPosition) {
         if cur.excess < self.excess {
             *self = cur;
         }

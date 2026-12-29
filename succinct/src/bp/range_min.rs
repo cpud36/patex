@@ -123,27 +123,9 @@ fn word_range_min<S: Simd>(
 ) -> (ExcessPosition, i64) {
     use crate::normalize_range;
 
-    #[rustfmt::skip]
-    let lut_delta: u8x16<S> = i8x16::simd_from(simd, [
-        -4, -2, -2,  0, // 0000 0001 0010 0011
-        -2,  0,  0,  2, // 0100 0101 0110 0111
-        -2,  0,  0,  2, // 1000 1001 1010 1011
-         0,  2,  2,  4,  // 1100 1101 1110 1111
-    ]).cast_unsigned();
-    #[rustfmt::skip]
-    let lut_min: u8x16<S> = i8x16::simd_from(simd, [
-        -4, -2, -2,  0, // 0000 0001 0010 0011
-        -2,  0, -1,  1, // 0100 0101 0110 0111
-        -3, -1, -1,  1, // 1000 1001 1010 1011
-        -2,  0, -1,  1, // 1100 1101 1110 1111
-    ]).cast_unsigned();
-    #[rustfmt::skip]
-    let lut_minpos: [u8; 16] = [
-         4,  4,  4,  4, // 0000 0001 0010 0011
-         2,  2,  1,  1, // 0100 0101 0110 0111
-         3,  3,  1,  1, // 1000 1001 1010 1011
-         2,  2,  1,  1,  // 1100 1101 1110 1111
-    ];
+    let lut_delta = lut_i8x16(simd, |v| scalar_byte_excess(v, 4));
+    let lut_min = lut_i8x16(simd, |v| scalar_byte_min(v, 4).excess as i8);
+    let lut_minpos: [u8; 16] = lut_u8(|v| scalar_byte_min(v, 4).pos as u8);
 
     let active_range = normalize_range(range, 0..128);
     let active_bytes = {
@@ -239,4 +221,43 @@ fn first_set<S: Simd, M: SimdMask<S>>(mask: M) -> usize {
     let bits = mask.to_bitmask();
     debug_assert!(bits != 0);
     bits.trailing_zeros() as usize
+}
+
+fn lut_i8x16<S: Simd>(simd: S, f: impl Fn(u8) -> i8) -> u8x16<S> {
+    let array = std::array::from_fn(|idx| f(idx as u8));
+    i8x16::simd_from(simd, array).cast_unsigned()
+}
+
+fn lut_u8<const N: usize>(f: impl Fn(u8) -> u8) -> [u8; N] {
+    std::array::from_fn(|idx| f(idx as u8))
+}
+
+const fn scalar_byte_excess(v: u8, len: usize) -> i8 {
+    scalar_byte_range_min(v, len).1
+}
+
+const fn scalar_byte_min(v: u8, len: usize) -> ExcessPosition {
+    scalar_byte_range_min(v, len).0
+}
+
+const fn scalar_byte_range_min(mut v: u8, len: usize) -> (ExcessPosition, i8) {
+    assert!(len <= 8);
+    let mut excess = 0;
+    let mut best = ExcessPosition::new_empty(0);
+    let mut pos = 0;
+    while pos < len {
+        let bit = v & 1;
+        pos += 1;
+        excess += (bit as i8 * 2) - 1;
+        v >>= 1;
+        best.update_min(ExcessPosition {
+            excess: excess as i64,
+            pos,
+        });
+    }
+    best.update_min(ExcessPosition {
+        excess: excess as i64,
+        pos: len,
+    });
+    (best, excess)
 }
