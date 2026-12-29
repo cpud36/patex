@@ -46,6 +46,15 @@ fn forest() {
 }
 
 #[test]
+fn all_ones() {
+    // check how simd handles a block of all 1s/0s
+    let bp = parse("((^250)^250())");
+    assert_eq!(bp.double_enclose(1, 501), Some(0));
+
+    full_check("(^257)^256())");
+}
+
+#[test]
 fn invalid_enclose() {
     full_check(
         "(^25)^8())()())()())()*4)()*5)()*7)()*10)()*14)()*18)()*25)()*33)()*45)()*60)()*81)()*108)()*88))",

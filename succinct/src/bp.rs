@@ -5,12 +5,17 @@ use std::{
     str::FromStr,
 };
 
-use crate::{bitvec::AlignedBitSlice, block_rank::BlockRank, testcase};
+use crate::{block_rank::BlockRank, testcase};
 
 use super::{
     BitVec, align_down, align_up,
     rmm_tree::{self, RmmTree},
 };
+
+pub(self) use self::{excess::ExcessPosition, range_min::range_min};
+
+mod excess;
+mod range_min;
 
 /// Useful for debugging rmm. Forces obviously correct implementations of `find_first` and `find_last`.
 const FORCE_LINEAR_SEARCH: bool = false;
@@ -506,7 +511,24 @@ impl BalancedParenthesis {
     /// Returns position `k in range`, which minimizes `excess(range.start..k)`.
     /// If multiple positions exist, returns any of them.
     fn range_min(&self, range: Range<usize>) -> usize {
-        range_min(self.parens.as_slice(), range).pos
+        // although, we need to minimize `excess(start..k)`
+        // we actually minimize `excess(base..k)`, where `base <= start`.
+        // this results in same position, but different excess value.
+        // such change simplifies implementation.
+        let mut cur = ExcessPosition {
+            excess: 0,
+            pos: align_down(range.start, 64),
+        };
+        let mut best_min = ExcessPosition::new_empty(cur.pos);
+        let skip = range.start - cur.pos;
+        range_min(
+            self.parens.as_slice(),
+            skip,
+            range.end,
+            &mut cur,
+            &mut best_min,
+        );
+        best_min.pos
     }
 }
 
@@ -540,38 +562,6 @@ fn find_last_naive(bp: &BitVec, range: Range<usize>, delta: &mut i64) -> Option<
         }
     }
     None
-}
-
-#[derive(Clone, Copy, Debug)]
-struct MinPosition {
-    val: i64,
-    pos: usize,
-}
-
-impl MinPosition {
-    fn combine(self, other: MinPosition) -> MinPosition {
-        if self.val <= other.val { self } else { other }
-    }
-
-    fn update(&mut self, other: MinPosition) {
-        *self = self.combine(other);
-    }
-}
-
-fn range_min(bp: AlignedBitSlice, range: Range<usize>) -> MinPosition {
-    let mut min = MinPosition {
-        val: 0,
-        pos: range.start,
-    };
-    let mut excess = 0;
-    for (idx, bit) in bp.slice(range.clone()).iter().enumerate() {
-        excess += (bit as i64) * 2 - 1;
-        min.update(MinPosition {
-            val: excess,
-            pos: range.start + idx + 1,
-        });
-    }
-    min
 }
 
 #[cfg(feature = "arbitrary")]

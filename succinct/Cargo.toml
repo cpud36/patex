@@ -12,6 +12,7 @@ harness = false
 [dependencies]
 vers-vecs = "1.10.2"
 arbitrary = { version = "1.5", optional = true }
+fearless_simd = "1.4.0"
 
 [target.'cfg(any(target_arch = "x86_64", target_arch = "x86"))'.dependencies]
 has_fast_pdep = "0.1.3"

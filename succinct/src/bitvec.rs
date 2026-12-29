@@ -518,6 +518,34 @@ impl<'a> BitIter<'a> {
     fn bit(&self, idx: usize) -> u8 {
         self.limbs[idx / Limb::SIZE].get(idx % Limb::SIZE)
     }
+
+    pub(crate) fn next_chunk<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let bits = N * 8;
+        assert!(bits.is_multiple_of(mem::size_of::<Limb>()));
+
+        if self.range.start + bits > self.range.end {
+            return None;
+        }
+        assert!(
+            self.range.start.is_multiple_of(8),
+            "range {:?} bits={bits}",
+            self.range
+        );
+        assert!(
+            self.range.start.is_multiple_of(bits),
+            "range {:?} bits={bits}",
+            self.range
+        );
+
+        let start = self.range.start / Limb::SIZE;
+        self.range.start += bits;
+
+        let bytes: [u8; N] = unsafe { self.limbs[start..].as_ptr().cast::<[u8; N]>().read() };
+        if cfg!(target_endian = "big") {
+            todo!()
+        }
+        Some(bytes)
+    }
 }
 
 impl<'a> Iterator for BitIter<'a> {

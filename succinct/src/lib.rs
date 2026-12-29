@@ -1,5 +1,4 @@
 //! Wraps existing succinct data structures. We will likely need to implement custom variations at some point.
-
 #![allow(missing_docs)]
 
 mod broadword;
