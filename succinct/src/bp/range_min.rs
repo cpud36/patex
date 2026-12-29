@@ -35,10 +35,15 @@ pub(crate) fn range_min(
         let level = Level::new();
         dispatch!(level, s => simd(s, &mut bits, skip, cur, best_min));
     } else {
-        skip_prefix(&mut bits, skip, cur, best_min);
+        naive(&mut bits, skip, cur, best_min);
     }
-    update_naive(&mut bits, cur, best_min);
     assert!(bits.next().is_none());
+}
+
+/// Naive, bit by bit implementation of [`range_min`].
+fn naive(bits: &mut BitIter, skip: usize, cur: &mut ExcessPosition, best_min: &mut ExcessPosition) {
+    skip_prefix(bits, skip, cur, best_min);
+    update_naive(bits, cur, best_min);
 }
 
 /// Traverses first skip positions and updates current excess.
@@ -68,8 +73,7 @@ fn update_naive(bits: &mut BitIter, cur: &mut ExcessPosition, best_min: &mut Exc
     }
 }
 
-/// Traverses some bits for [`range_min`]. Always applies the skip.
-/// Might leave some trailing bits.
+/// Computes [`range_min`] using simd.
 #[inline(always)]
 fn simd<S: Simd>(
     simd: S,
@@ -106,6 +110,8 @@ fn simd<S: Simd>(
         cur.excess += total;
         cur.pos += 128;
     }
+
+    update_naive(bits, cur, best_min);
 }
 
 /// Finds minimum excess within a word. Only considers positions specified by range.
