@@ -1,7 +1,7 @@
-use std::ops::RangeBounds;
+use std::ops::{Range, RangeBounds};
 
 use fearless_simd::prelude::*;
-use fearless_simd::{Level, dispatch, i8x16, mask8x16, u8x16};
+use fearless_simd::{Level, dispatch, mask8x16, u8x16};
 
 use crate::bitvec::AlignedBitSlice;
 use crate::bitvec::BitIter;
@@ -138,8 +138,7 @@ fn word_range_min<S: Simd>(
 
         let a = (active_range.start + 7) / 8;
         let b = active_range.end / 8;
-        assert!(a <= 16 && b <= 16);
-        mask8x16::from_bitmask(simd, ((1 << b) - 1) << a)
+        a..b
     };
 
     let lo_nibbles = word & 0x0F;
@@ -168,14 +167,13 @@ fn word_range_min<S: Simd>(
     let lo_min = byte_prefix1 + lo_byte_min;
     let hi_min = byte_prefix1 + lo_delta + hi_byte_min;
 
-    let lo_cand = active_bytes.select(lo_min, i8x16::splat(simd, i8::MAX));
-    let hi_cand = active_bytes.select(hi_min, i8x16::splat(simd, i8::MAX));
+    let lo_cand = select_range(lo_min, active_bytes.clone(), i8::MAX);
+    let hi_cand = select_range(hi_min, active_bytes.clone(), i8::MAX);
     let local_min = lo_cand.min(hi_cand).reduce_min();
 
     if !active_range.start.is_multiple_of(8) {
         let byte_idx = active_range.start / 8;
         let bit_idx = active_range.start % 8;
-        let active_bits = mask8x16::from_bitmask(simd, (0xFF << bit_idx) & 0xFF);
         let byte = word[byte_idx];
         let byte = mask8x16::from_bitmask(simd, byte as u64).to_vector();
         let shifts = -1 - byte * 2;
@@ -186,7 +184,7 @@ fn word_range_min<S: Simd>(
             v += v.shift_elements_right::<4>(0);
             v
         };
-        let active_sums = active_bits.select(sums, i8x16::splat(simd, 127));
+        let active_sums = select_range(sums, bit_idx..8, i8::MAX);
         let rmin = active_sums.reduce_min();
         let min = byte_prefix1[byte_idx] + rmin;
         if min <= local_min {
@@ -216,6 +214,20 @@ fn word_range_min<S: Simd>(
         },
         excess,
     )
+}
+
+#[inline(always)]
+fn select_range<S: Simd, T: SimdBase<S>>(value: T, range: Range<usize>, default: T::Element) -> T {
+    assert!(range.start <= range.end && range.end <= T::LEN);
+    let simd = value.token();
+    let mask = range_mask(range);
+    let mask = T::Mask::from_bitmask(simd, mask);
+    mask.select(value, T::splat(simd, default))
+}
+
+const fn range_mask(range: Range<usize>) -> u64 {
+    let full = (1 << range.end) - 1;
+    (full << range.start) & full
 }
 
 /// Returns the index of the first set lane in the mask.
