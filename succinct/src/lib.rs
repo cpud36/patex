@@ -44,6 +44,7 @@ pub(self) fn align_down(index: usize, block_size: usize) -> usize {
     index & !(block_size - 1)
 }
 
+#[track_caller]
 pub(self) fn normalize_range(
     range: impl std::ops::RangeBounds<usize>,
     allowed: std::ops::Range<usize>,
