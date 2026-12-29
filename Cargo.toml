@@ -25,3 +25,6 @@ patex-succinct.workspace = true
 
 [dev-dependencies]
 expect-test = "1.5.1"
+
+[profile.dev.package.patex-succinct]
+opt-level = 3
