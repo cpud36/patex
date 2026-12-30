@@ -23,6 +23,7 @@ use super::ExcessPosition;
 /// 2. Might return `k = start` (with possibly non-zero excess).
 /// 3. In this doc `cur` usually means the starting position of cur.
 pub(crate) fn range_min(
+    level: Level,
     bp: AlignedBitSlice,
     skip: usize,
     end: usize,
@@ -32,7 +33,6 @@ pub(crate) fn range_min(
     assert!(cur.pos + skip <= end);
     let mut bits = bp.slice(cur.pos..end).iter();
     if bits.len() >= 128 {
-        let level = Level::new();
         dispatch!(level, s => simd(s, &mut bits, skip, cur, best_min));
     } else {
         naive(&mut bits, skip, cur, best_min);

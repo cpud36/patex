@@ -518,6 +518,7 @@ impl BalancedParenthesis {
     /// Returns position `k in range`, which minimizes `excess(range.start..k)`.
     /// If multiple positions exist, returns any of them.
     fn range_min(&self, range: Range<usize>) -> usize {
+        let level = fearless_simd::Level::new();
         // although, we need to minimize `excess(start..k)`
         // we actually minimize `excess(base..k)`, where `base <= start`.
         // this results in same position, but different excess value.
@@ -529,6 +530,7 @@ impl BalancedParenthesis {
         let mut best_min = ExcessPosition::new_empty(cur.pos);
         let skip = range.start - cur.pos;
         range_min(
+            level,
             self.parens.as_slice(),
             skip,
             range.end,
