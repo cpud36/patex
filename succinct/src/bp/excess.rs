@@ -1,7 +1,7 @@
 use core::fmt;
-use std::ops::{self, Range};
+use std::ops;
 
-use crate::bitvec::{AlignedBitSlice, BitIter};
+use fearless_simd::{Simd, SimdBase, SimdInt, SimdInto, SimdMask};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ExcessPosition {
@@ -36,6 +36,12 @@ impl ExcessPosition {
             *self = cur;
         }
     }
+
+    pub(crate) const fn update_max(&mut self, cur: ExcessPosition) {
+        if self.excess < cur.excess {
+            *self = cur;
+        }
+    }
 }
 
 impl ops::Add for ExcessPosition {
@@ -49,58 +55,90 @@ impl ops::Add for ExcessPosition {
     }
 }
 
-/// Finds finds first index `k in range`, such that `excess(index..=k) = delta` where `index = range.start`, does not consider the index itself.
-pub(crate) fn find_first(
-    bp: AlignedBitSlice,
-    range: Range<usize>,
-    excess: &mut i64,
-) -> Option<usize> {
-    let mut cur = ExcessPosition {
-        excess: *excess,
-        pos: range.start,
-    };
-    let mut bits = bp.slice(range.clone()).iter();
-    // TODO: swar/simd/lut
-    let found = find_first_naive(&mut bits, &mut cur);
-    *excess = cur.excess;
-    found.then_some(cur.pos)
+pub(crate) fn lut_total<S: Simd, T>(nibbles: T) -> T::Signed
+where
+    T: SimdBase<S, Element = u8> + SimdInt<S> + SimdInto<T::Bytes, S>,
+{
+    debug_assert!(only_lo_nibbles(nibbles), "expects only lo nibbles to set");
+    let simd = nibbles.token();
+    let lut = T::from_fn(simd, |v| scalar_byte_excess(v as u8, 4) as u8);
+    lut.swizzle_dyn(nibbles).cast_signed()
 }
 
-/// Finds finds last(closest) index `k in range`, such that `excess(k..=index) = delta` where `index = range.end`.
-pub(crate) fn find_last(
-    bp: AlignedBitSlice,
-    range: Range<usize>,
-    excess: &mut i64,
-) -> Option<usize> {
-    let mut cur = ExcessPosition {
-        excess: *excess,
-        pos: range.end,
-    };
-    let mut bits = bp.slice(range.clone()).iter();
-    // TODO: swar/simd/lut
-    let found = find_last_naive(&mut bits, &mut cur);
-    *excess = cur.excess;
-    found.then_some(cur.pos)
+pub(crate) fn lut_min<S: Simd, T>(nibbles: T) -> T::Signed
+where
+    T: SimdBase<S, Element = u8> + SimdInt<S> + SimdInto<T::Bytes, S>,
+{
+    debug_assert!(only_lo_nibbles(nibbles), "expects only lo nibbles to set");
+    let simd = nibbles.token();
+    let lut = T::from_fn(simd, |v| scalar_byte_min(v as u8, 4).excess as u8);
+    lut.swizzle_dyn(nibbles).cast_signed()
 }
 
-fn find_first_naive(bits: &mut BitIter, cur: &mut ExcessPosition) -> bool {
-    for bit in bits {
-        cur.excess -= (bit as i64) * 2 - 1;
-        if cur.excess == 0 {
-            return true;
-        }
-        cur.pos += 1;
+#[expect(unused)]
+pub(crate) fn lut_max<S: Simd, T>(nibbles: T) -> T::Signed
+where
+    T: SimdBase<S, Element = u8> + SimdInt<S> + SimdInto<T::Bytes, S>,
+{
+    debug_assert!(only_lo_nibbles(nibbles), "expects only lo nibbles to set");
+    let simd = nibbles.token();
+    let lut = T::from_fn(simd, |v| scalar_byte_max(v as u8, 4).excess as u8);
+    lut.swizzle_dyn(nibbles).cast_signed()
+}
+
+pub(crate) fn lut_minpos(nibble: u8) -> usize {
+    let lut: [u8; 16] = std::array::from_fn(|v| scalar_byte_min(v as u8, 4).pos as u8);
+    lut[nibble as usize] as usize
+}
+
+#[expect(unused)]
+pub(crate) fn lut_maxpos(nibble: u8) -> usize {
+    let lut: [u8; 16] = std::array::from_fn(|v| scalar_byte_max(v as u8, 4).pos as u8);
+    lut[nibble as usize] as usize
+}
+
+fn only_lo_nibbles<S: Simd, T>(nibbles: T) -> bool
+where
+    T: SimdBase<S, Element = u8> + SimdInt<S>,
+{
+    (nibbles & 0xF0).simd_ne(0).to_bitmask() == 0
+}
+
+const fn scalar_byte_excess(v: u8, len: usize) -> i8 {
+    scalar_byte_range(v, len).2
+}
+
+const fn scalar_byte_min(v: u8, len: usize) -> ExcessPosition {
+    scalar_byte_range(v, len).0
+}
+
+const fn scalar_byte_max(v: u8, len: usize) -> ExcessPosition {
+    scalar_byte_range(v, len).1
+}
+
+const fn scalar_byte_range(mut v: u8, len: usize) -> (ExcessPosition, ExcessPosition, i8) {
+    assert!(len <= 8);
+    let mut excess = 0;
+    let mut min = ExcessPosition::new_empty(0);
+    let mut max = ExcessPosition::new_empty(0);
+    let mut pos = 0;
+    while pos < len {
+        let bit = v & 1;
+        pos += 1;
+        excess += (bit as i8 * 2) - 1;
+        v >>= 1;
+        let cur = ExcessPosition {
+            excess: excess as i64,
+            pos,
+        };
+        min.update_min(cur);
+        max.update_max(cur);
     }
-    false
-}
-
-fn find_last_naive(bits: &mut BitIter, cur: &mut ExcessPosition) -> bool {
-    for bit in bits.rev() {
-        cur.pos -= 1;
-        cur.excess -= (bit as i64) * 2 - 1;
-        if cur.excess == 0 {
-            return true;
-        }
-    }
-    false
+    let cur = ExcessPosition {
+        excess: excess as i64,
+        pos: len,
+    };
+    min.update_min(cur);
+    max.update_max(cur);
+    (min, max, excess)
 }

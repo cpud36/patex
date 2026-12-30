@@ -1,4 +1,4 @@
-use std::ops::{Range, RangeBounds, RangeFrom};
+use std::ops::{RangeBounds, RangeFrom};
 
 use fearless_simd::prelude::*;
 use fearless_simd::{Level, dispatch, mask8x16, u8x16};
@@ -6,7 +6,7 @@ use fearless_simd::{Level, dispatch, mask8x16, u8x16};
 use crate::bitvec::AlignedBitSlice;
 use crate::bitvec::BitIter;
 
-use super::ExcessPosition;
+use super::{ExcessPosition, excess, util::*};
 
 /// Find minimum excess position k in `cur..end`, such that `excess(start..k)` is minimal. (start := cur + skip)
 ///
@@ -133,10 +133,6 @@ where
 {
     use crate::normalize_range;
 
-    let lut_delta = T::from_fn(simd, |v| scalar_byte_excess(v as u8, 4) as u8);
-    let lut_min = T::from_fn(simd, |v| scalar_byte_min(v as u8, 4).excess as u8);
-    let lut_minpos = T::from_fn(simd, |v| scalar_byte_min(v as u8, 4).pos as u8);
-
     let active_range = normalize_range(range, 0..128);
     let active_bytes = {
         // assert!(active_range.start.is_multiple_of(8));
@@ -150,8 +146,8 @@ where
     let lo_nibbles = word & 0x0F;
     let hi_nibbles = (word >> 4) & 0x0F;
 
-    let lo_delta = lut_delta.swizzle_dyn(lo_nibbles).cast_signed();
-    let hi_delta = lut_delta.swizzle_dyn(hi_nibbles).cast_signed();
+    let lo_delta = excess::lut_total(lo_nibbles);
+    let hi_delta = excess::lut_total(hi_nibbles);
     let byte_delta = lo_delta + hi_delta;
     let byte_prefix = prefix_sum(byte_delta);
     let byte_prefix1 = byte_prefix.shift_elements_right::<1>(0);
@@ -161,10 +157,8 @@ where
     // cast u64 gives the same performance
     let excess = word.count_ones().reduce_sum() as i64 * 2 - 128;
 
-    let lo_byte_min = lut_min.swizzle_dyn(lo_nibbles).cast_signed();
-    let hi_byte_min = lut_min.swizzle_dyn(hi_nibbles).cast_signed();
-    let lo_min = byte_prefix1 + lo_byte_min;
-    let hi_min = byte_prefix1 + lo_delta + hi_byte_min;
+    let lo_min = byte_prefix1 + excess::lut_min(lo_nibbles);
+    let hi_min = byte_prefix1 + lo_delta + excess::lut_min(hi_nibbles);
 
     let lo_cand = select_range(lo_min, active_bytes.clone(), i8::MAX);
     let hi_cand = select_range(hi_min, active_bytes.clone(), i8::MAX);
@@ -197,7 +191,7 @@ where
     (
         ExcessPosition {
             excess: local_min as i64,
-            pos: nibble_index * 4 + lut_minpos[nibble as usize] as usize,
+            pos: nibble_index * 4 + excess::lut_minpos(nibble),
         },
         excess,
     )
@@ -212,83 +206,4 @@ fn byte_range_min<S: Simd>(simd: S, byte: u8, active_bits: RangeFrom<usize>) -> 
     let min = active_sums.reduce_min();
     let bit = first_set(active_sums.simd_eq(min));
     (min, bit)
-}
-
-#[inline(always)]
-#[rustfmt::skip]
-fn prefix_sum<S: Simd, T: SimdBase<S>>(mut v: T) -> T {
-    let zero = T::Element::default();
-    if T::LEN > 1 { v += v.shift_elements_right::<1>(zero); }
-    if T::LEN > 2 { v += v.shift_elements_right::<2>(zero); }
-    if T::LEN > 4 { v += v.shift_elements_right::<4>(zero); }
-    if T::LEN > 8 { v += v.shift_elements_right::<8>(zero); }
-    if T::LEN > 16 { v += v.shift_elements_right::<16>(zero); }
-    if T::LEN > 32 { v += v.shift_elements_right::<32>(zero); }
-    assert!(T::LEN <= 64, "unsupported len={}", T::LEN);
-    v
-}
-
-#[inline(always)]
-fn select_range<S: Simd, T: SimdBase<S>>(value: T, range: Range<usize>, default: T::Element) -> T {
-    assert!(range.start <= range.end && range.end <= T::LEN);
-    let simd = value.token();
-    let mask = range_mask(range);
-    let mask = T::Mask::from_bitmask(simd, mask);
-    mask.select(value, T::splat(simd, default))
-}
-
-const fn range_mask(range: Range<usize>) -> u64 {
-    let full = (1 << range.end) - 1;
-    (full << range.start) & full
-}
-
-/// Returns the index of the first set lane in the mask.
-/// Assumes there is at least one lane set.
-fn first_set<S: Simd, M: SimdMask<S>>(mask: M) -> usize {
-    let bits = mask.to_bitmask();
-    debug_assert!(bits != 0);
-    bits.trailing_zeros() as usize
-}
-
-fn first_set2<S: Simd, M: SimdMask<S>>(a: M, b: M) -> usize {
-    if M::LEN < 32 {
-        let bits = a.to_bitmask() + (b.to_bitmask() << M::LEN);
-        debug_assert!(bits != 0);
-        return bits.trailing_zeros() as usize;
-    }
-    if a.to_bitmask() != 0 {
-        first_set(a)
-    } else {
-        M::LEN + first_set(b)
-    }
-}
-
-const fn scalar_byte_excess(v: u8, len: usize) -> i8 {
-    scalar_byte_range_min(v, len).1
-}
-
-const fn scalar_byte_min(v: u8, len: usize) -> ExcessPosition {
-    scalar_byte_range_min(v, len).0
-}
-
-const fn scalar_byte_range_min(mut v: u8, len: usize) -> (ExcessPosition, i8) {
-    assert!(len <= 8);
-    let mut excess = 0;
-    let mut best = ExcessPosition::new_empty(0);
-    let mut pos = 0;
-    while pos < len {
-        let bit = v & 1;
-        pos += 1;
-        excess += (bit as i8 * 2) - 1;
-        v >>= 1;
-        best.update_min(ExcessPosition {
-            excess: excess as i64,
-            pos,
-        });
-    }
-    best.update_min(ExcessPosition {
-        excess: excess as i64,
-        pos: len,
-    });
-    (best, excess)
 }
