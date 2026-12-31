@@ -17,13 +17,14 @@ patex-succinct-support = { path = "succinct-support" }
 [package]
 name = "patex"
 description = "Lossless syntax trees optimized for size overhead with guaranteed worst-case performance"
+readme = "README.md"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-include = ["examples", "src", "tests"]
+include = ["examples", "src", "tests", "README.md"]
 
 [dependencies]
 text-size = "1.1.1"
