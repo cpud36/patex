@@ -371,7 +371,6 @@ dependencies = [
  "has_fast_pdep",
  "patex-succinct-support",
  "rustc-hash",
- "vers-vecs",
 ]
 
 [[package]]

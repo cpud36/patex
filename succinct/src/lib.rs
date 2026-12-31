@@ -86,7 +86,6 @@ impl std::ops::Deref for RankSelect {
 pub struct RankSelectBuilder {
     data: BitVec,
     rank1: usize,
-    vs: vers_vecs::BitVec,
 }
 
 impl fmt::Debug for RankSelect {
@@ -109,7 +108,6 @@ impl RankSelectBuilder {
         RankSelectBuilder {
             data: BitVec::with_capacity(capacity),
             rank1: 0,
-            vs: vers_vecs::BitVec::with_capacity(capacity),
         }
     }
 
@@ -128,7 +126,6 @@ impl RankSelectBuilder {
     fn push(&mut self, bit: u8) {
         self.data.push(bit);
         self.rank1 += (bit & 1) as usize;
-        self.vs.append_bit_u8(bit);
     }
 }
 

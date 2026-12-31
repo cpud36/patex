@@ -97,7 +97,6 @@ version = "0.1.0"
 dependencies = [
  "fearless_simd",
  "has_fast_pdep",
- "vers-vecs",
 ]
 
 [[package]]
