@@ -7,6 +7,8 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
+authors = ["Vladyslav Katasonov <cpud47@gmail.com>"]
+repository = "https://github.com/cpud36/patex"
 
 [workspace.dependencies]
 patex-succinct = { version = "0.1", path = "succinct" }
@@ -14,10 +16,14 @@ patex-succinct-support = { path = "succinct-support" }
 
 [package]
 name = "patex"
+description = "Lossless syntax trees optimized for size overhead with guaranteed worst-case performance"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+include = ["examples", "src", "tests"]
 
 [dependencies]
 text-size = "1.1.1"

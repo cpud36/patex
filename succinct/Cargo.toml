@@ -1,9 +1,13 @@
 [package]
 name = "patex-succinct"
+description = "Implementation detail for patex crate. Contains succinct data-structures implementations."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+include = ["benches", "src", "tests"]
 
 [[bench]]
 name = "bp"
@@ -23,10 +27,6 @@ arbtest = "0.3.2"
 criterion = "0.8.2"
 fastrand = "2.5.0"
 rustc-hash = "2.1.5"
-
-[features]
-# we use this
-default = ["arbitrary"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

@@ -3,7 +3,7 @@ members = ["."]
 resolver = "3"
 
 [workspace.dependencies]
-patex-succinct = { path = "../succinct" }
+patex-succinct = { path = "../succinct", features = ["arbitrary"] }
 patex-succinct-support = { path = "../succinct-support" }
 
 [package]

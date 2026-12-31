@@ -95,7 +95,6 @@ dependencies = [
 name = "patex-succinct"
 version = "0.1.0"
 dependencies = [
- "arbitrary",
  "fearless_simd",
  "has_fast_pdep",
  "vers-vecs",

@@ -10,7 +10,7 @@
 //!
 //! The syntax API is mostly a drop-in replacement for Rowan.
 //! But instead of green nodes we use [`ParseText`].
-//! You can see example usage in `examples/s_expressions.rs`.
+//! You can see example usage in [`examples/s_expressions.rs`](https://github.com/cpud36/patex/blob/master/examples/s_expressions.rs).
 //! ```
 //! # // Define a language
 //! # #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
