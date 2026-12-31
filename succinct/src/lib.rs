@@ -1,4 +1,5 @@
-//! Wraps existing succinct data structures. We will likely need to implement custom variations at some point.
+//! Internal implementation detail of `patex` crate.
+//! May introduce breaking changes.
 #![allow(missing_docs)]
 
 mod broadword;
