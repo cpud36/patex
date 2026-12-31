@@ -326,7 +326,7 @@ impl WordBitSlice {
 
     #[expect(unused)]
     fn is_empty(&self) -> bool {
-        self.len != 0
+        self.len == 0
     }
 
     fn len(&self) -> usize {

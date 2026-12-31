@@ -194,7 +194,7 @@ impl RankSelect {
         rank
     }
 
-    /// Returns insert position of the nth 0-bit.
+    /// Returns insert position of the nth 1-bit.
     ///
     /// That is a bit with given rank, or returns the len if the rank is too large.
     pub fn select1(&self, mut rank: usize) -> usize {
